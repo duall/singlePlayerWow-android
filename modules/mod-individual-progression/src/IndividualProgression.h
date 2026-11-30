@@ -245,14 +245,17 @@ public:
     questXpMapType questXpMap;
     float vanillaPowerAdjustment, vanillaHealthAdjustment, tbcPowerAdjustment, tbcHealthAdjustment, vanillaHealingAdjustment, tbcHealingAdjustment, previousGearTuning;
     bool enabled, questXpFix, hunterPetLevelFix, enforceGroupRules, fishingFix, simpleConfigOverride, questMoneyAtLevelCap, repeatableVanillaQuestsXp, disableDefaultProgression, earlyDungeonSet2, requireNaxxStrath, pvpGearRequirements, DisableRDF, excludeAccounts;
+    bool realmWideProgression = false;
+    uint8 realmProgressionStage = PROGRESSION_START;
     int progressionLimit, startingProgression, tbcRacesProgressionLevel, deathKnightProgressionLevel, deathKnightStartingProgression;
     std::string excludedAccountsRegex;
 
     bool hasPassedProgression(Player* player, ProgressionState state) const;
     bool isExcludedFromProgression(Player* player) const;
-    static bool isBeforeProgression(Player* player, ProgressionState state) ;
+    bool isBeforeProgression(Player* player, ProgressionState state) const;
     void UpdateProgressionState(Player* player, ProgressionState newState) const;
-    static void ForceUpdateProgressionState(Player* player, ProgressionState newState);
+    void ForceUpdateProgressionState(Player* player, ProgressionState newState) const;
+    void SynchronizeRealmProgression(Player* player) const;
     void CheckAdjustments(Player* player) const;
     void ApplyGearStatsTuning(Player* player, float& computedAdjustment, ItemTemplate const* item) const;
     void ComputeGearTuning(Player* player, float& computedAdjustment, ItemTemplate const* item) const;
@@ -265,7 +268,7 @@ public:
     static void LoadCustomProgressionEntries(const std::string& customProgressionString);
     static void AdjustStats(Player* player, float computedAdjustment, float computedHealingAdjustment);
     static float ComputeVanillaAdjustment(uint8 playerLevel, float configAdjustmentValue);
-    static uint8 GetAccountProgression(uint32 accountId);
+    uint8 GetAccountProgression(uint32 accountId) const;
 };
 
 #define sIndividualProgression IndividualProgression::instance()

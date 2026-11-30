@@ -33,6 +33,11 @@ public:
             handler->SendSysMessage("Invalid progression level.");
             return false;
         }
+        if (sIndividualProgression->realmWideProgression)
+        {
+            handler->SendSysMessage("Realm-wide progression is configured on the server and requires a restart.");
+            return false;
+        }
         player = PlayerIdentifier::FromTargetOrSelf(handler);
         if (player && player->GetConnectedPlayer())
         {

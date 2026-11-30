@@ -56,6 +56,19 @@ npm run build -- --check
 
 The first full build can take considerable time and downloads the database provider, AzerothCore, native dependency sources, and Gradle dependencies as needed; it does not download modules. Native build files are cached under `~/.cache/bygdok-eternal/` in WSL, with two parallel jobs by default. Packaged runtime output is written back into `runtime/build/` for the APK build. Subsequent builds reuse dependencies and rebuild the server with current local module sources. Android SDK/package availability is checked by Gradle during the actual APK build.
 
+To assemble a fresh APK using the native runtimes already in `runtime/build/`,
+without recompiling the server or staging the database provider, run:
+
+```powershell
+npm run build:apk
+```
+
+This still needs Python, Java, the Android SDK and Gradle dependencies, and
+fails if the required native runtimes are missing. It does **not** check whether
+the server runtime is current: after changing server or module source, run
+`npm run build` first. The APK-only command does not install the app; use
+`npm run deploy` afterwards.
+
 Provider staging retries temporary Windows access/sharing errors when replacing its generated runtime directory. If access remains denied, the build stops with the affected path: close programs or terminals using that directory, then retry. Cleanup failures are reported rather than ignored.
 
 The GitHub Actions Android and integration workflows remain separate build options.
