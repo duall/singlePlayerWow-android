@@ -76,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -90,9 +91,18 @@ import com.denartes.bygdoketernal.realm.RealmNetworkSettings
 import com.denartes.bygdoketernal.realm.RealmNetworkSettingsStore
 import com.denartes.bygdoketernal.realm.RealmPhase
 import com.denartes.bygdoketernal.realm.RealmRuntime
+import com.denartes.bygdoketernal.realm.RealmEra
+import com.denartes.bygdoketernal.realm.RealmMods
+import com.denartes.bygdoketernal.realm.RealmPaths
+import com.denartes.bygdoketernal.realm.RealmProgression
+import com.denartes.bygdoketernal.realm.realmModConfigStore
 import com.denartes.bygdoketernal.realm.RealmSetupStore
 import com.denartes.bygdoketernal.realm.isValidRealmAddress
 import com.denartes.bygdoketernal.realm.isValidRealmName
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val RealmGold = Color(0xFFE0B44F)
 private val RealmBackground = Color(0xFF070C10)
@@ -704,6 +714,35 @@ private fun OverviewPanel(
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current.applicationContext
+    var era by remember { mutableStateOf<RealmEra?>(null) }
+    var eraMessage by remember { mutableStateOf("Loading realm progression...") }
+    LaunchedEffect(state.worldserver, state.phase) {
+        try {
+            val current = withContext(Dispatchers.IO) {
+                val config = if (state.worldserver == ComponentStatus.RUNNING) {
+                    File(RealmPaths(context).modulesConfigDir, RealmMods.individualProgression.configFile).readText()
+                } else {
+                    realmModConfigStore(context).load(RealmMods.individualProgression)
+                }
+                RealmProgression.fromConfig(config)
+            }
+            era = current
+            eraMessage = if (current == null) "Realm-wide progression is disabled" else ""
+        } catch (error: IOException) {
+            era = null
+            eraMessage = "Realm progression unavailable: ${error.message}"
+            Log.e("RealmProgression", eraMessage, error)
+        } catch (error: IllegalArgumentException) {
+            era = null
+            eraMessage = "Invalid realm progression configuration: ${error.message}"
+            Log.e("RealmProgression", eraMessage, error)
+        } catch (error: IllegalStateException) {
+            era = null
+            eraMessage = "Realm progression unavailable: ${error.message}"
+            Log.e("RealmProgression", eraMessage, error)
+        }
+    }
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -723,19 +762,21 @@ private fun OverviewPanel(
                     .padding(6.dp)
                     .clip(RoundedCornerShape(24.dp))
             ) {
-                Image(
-                    painter = painterResource(R.drawable.tier_00_molten_core),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                era?.artwork?.let { artwork ->
+                    Image(
+                        painter = painterResource(artwork),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Box(
                     modifier = Modifier.fillMaxSize().background(
                         Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))
                     )
                 )
                 Text(
-                    "Molten Core",
+                    era?.label ?: eraMessage,
                     modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
                     color = Color.White,
                     style = MaterialTheme.typography.headlineSmall,

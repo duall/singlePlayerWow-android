@@ -17,10 +17,13 @@ class IndividualProgressionInviteTest(unittest.TestCase):
             self.skipTest("C++17 compiler required; run under WSL")
 
         source = SOURCE.read_text()
-        hook = "bool OnPlayerCanGroupInvite" + source.split(
+        invite = "bool OnPlayerCanGroupInvite" + source.split(
             "bool OnPlayerCanGroupInvite", 1
         )[1].split("bool OnPlayerCanGroupAccept", 1)[0]
-        hook = hook.replace(" override", "")
+        accept = "bool OnPlayerCanGroupAccept" + source.split(
+            "bool OnPlayerCanGroupAccept", 1
+        )[1].split("void OnPlayerCreatureKill", 1)[0]
+        hook = (invite + accept).replace(" override", "")
         harness = r"""
 #include <cassert>
 #include <cstdint>
@@ -35,11 +38,14 @@ struct Player {
     Player* GetSession() { return this; }
     Setting GetPlayerSetting(char const*, int) { return {stage}; }
 };
-struct Progression { bool enabled = true, enforceGroupRules = true; } progression;
+struct Progression { bool enabled = true, enforceGroupRules = true, realmWideProgression = false; } progression;
 auto* sIndividualProgression = &progression;
 Player* target = nullptr;
+struct Guid { int GetCounter() { return 1; } };
+struct Group { Guid GetLeaderGUID() { return {}; } };
 struct ObjectAccessor {
     static Player* FindPlayerByName(std::string const&, bool) { return target; }
+    static Player* FindPlayerByLowGUID(int) { return target; }
 };
 struct ChatHandler {
     Player* player;
@@ -63,6 +69,12 @@ int main() {
     assert(inviter.message.find("progression stages differ") != std::string::npos);
     assert(inviter.message.find(name) != std::string::npos);
     inviter.message.clear();
+    progression.realmWideProgression = true;
+    assert(hook.OnPlayerCanGroupInvite(&inviter, name) && inviter.message.empty());
+    Group group;
+    assert(hook.OnPlayerCanGroupAccept(&inviter, &group));
+    progression.realmWideProgression = false;
+    assert(!hook.OnPlayerCanGroupAccept(&inviter, &group));
     progression.enforceGroupRules = false;
     assert(hook.OnPlayerCanGroupInvite(&inviter, name) && inviter.message.empty());
     progression.enforceGroupRules = true;

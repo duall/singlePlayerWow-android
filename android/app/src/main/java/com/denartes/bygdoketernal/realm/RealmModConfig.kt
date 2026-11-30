@@ -44,6 +44,7 @@ object RealmMods {
             listOf("SingleButtonAssistant.Enable"))
     )
     val playerbots = all.single { it.id == "mod-playerbots" }
+    val individualProgression = all.single { it.id == "mod-individual-progression" }
     val singleButtonAssistant = all.single { it.id == "mod-single-button-assistant" }
 }
 
@@ -133,6 +134,14 @@ object RealmModConfig {
             require(settings[key]?.lowercase() in booleans) { "$key must be 0, 1, true or false" }
         }
         settings[ENABLED_KEY]?.let { require(it.lowercase() in booleans) { "$ENABLED_KEY must be 0, 1, true or false" } }
+        if (mod == RealmMods.individualProgression) {
+            settings["IndividualProgression.RealmWideProgression"]?.let {
+                require(it.lowercase() in booleans) { "IndividualProgression.RealmWideProgression must be 0, 1, true or false" }
+            }
+            settings["IndividualProgression.RealmProgressionStage"]?.let {
+                require(RealmProgression.parseStage(it) != null) { "IndividualProgression.RealmProgressionStage must be an integer from 0 to 18" }
+            }
+        }
         for ((key, defaultValue) in baseline) {
             val value = settings.getValue(key)
             when {

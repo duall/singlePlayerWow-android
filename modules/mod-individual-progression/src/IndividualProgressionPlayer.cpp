@@ -23,6 +23,8 @@ public:
         {
             return;
         }
+
+        sIndividualProgression->SynchronizeRealmProgression(player);
         
         if (player->getClass() == CLASS_DEATH_KNIGHT && sIndividualProgression->deathKnightStartingProgression && !sIndividualProgression->hasPassedProgression(player, static_cast<ProgressionState>(sIndividualProgression->deathKnightStartingProgression)))
         {
@@ -34,6 +36,8 @@ public:
         }
 
         sIndividualProgression->CheckAdjustments(player);
+        if (sIndividualProgression->realmWideProgression)
+            return;
         sIndividualProgression->checkIPProgression(player);
 
         if ((sIndividualProgression->hasPassedProgression(player, PROGRESSION_MOLTEN_CORE)) && (player->GetQuestStatus(PROGRESSION_FLAG_MC) != QUEST_STATUS_REWARDED))
@@ -477,7 +481,7 @@ public:
 
     bool OnPlayerCanGroupInvite(Player* player, std::string& membername) override
     {
-        if (!sIndividualProgression->enabled || !sIndividualProgression->enforceGroupRules || isExcludedFromProgression(player))
+        if (!sIndividualProgression->enabled || sIndividualProgression->realmWideProgression || !sIndividualProgression->enforceGroupRules || isExcludedFromProgression(player))
         {
             return true;
         }
@@ -500,7 +504,7 @@ public:
 
     bool OnPlayerCanGroupAccept(Player* player, Group* group) override
     {
-        if (!sIndividualProgression->enabled || !sIndividualProgression->enforceGroupRules || isExcludedFromProgression(player))
+        if (!sIndividualProgression->enabled || sIndividualProgression->realmWideProgression || !sIndividualProgression->enforceGroupRules || isExcludedFromProgression(player))
         {
             return true;
         }

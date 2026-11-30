@@ -15,6 +15,8 @@ tested, user-observed, and proposed behavior.
   progression, migrations, adding new glyphs, shared MPQ safety, and testing.
 - [Dungeon Finder Expansion](lfg-expansion.md): progression-aware queues,
   random-bot limits, configuration, integration and validation.
+- [Realm-wide progression](realm-progression.md): configuration, character
+  synchronization, migration precautions, and overview era mapping.
 - [Single-Button Assistant work overview](single-button-assistant-overview.md):
   architecture, history, behavior, validation, and proposed future work.
 
@@ -27,8 +29,8 @@ those locations and the implementation when a topic is not listed here.
 
 After setup, the dashboard uses three persistent sections: a leather top bar,
 a parchment content area, and a leather navigation bar. Their supplied artwork
-is in `android/app/src/main/res/drawable-nodpi/`. Home shows a fixed Molten
-Core tier image with a decorative overlay frame in a 480-physical-pixel-high
+is in `android/app/src/main/res/drawable-nodpi/`. Home shows the configured
+realm era and its available tier image with a decorative overlay frame in a 480-physical-pixel-high
 container, four horizontal
 component status indicators, and server controls; the navigation bar
 provides Home, Console, Mods and Config. Config is a menu opening Accounts,

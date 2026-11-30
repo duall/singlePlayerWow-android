@@ -25,6 +25,14 @@ When `IndividualProgression.EnforceGroupRules` is enabled, invitations between
 characters at different progression stages are rejected and the inviter receives
 a message. Disabling the setting allows mixed-stage groups.
 
+Bygdok also supports a restart-configured realm-wide mode. Set
+`IndividualProgression.RealmWideProgression = 1` and
+`IndividualProgression.RealmProgressionStage` to 0–18. In this mode all
+characters use that stage, group restrictions based on individual progression
+are bypassed, and automatic individual advancement is disabled. See the
+[project wiki](../../wiki/realm-progression.md) for stage meanings, character
+synchronization and migration precautions.
+
 ## How to Install
 Please see [How to Install](https://github.com/ZhengPeiRu21/mod-individual-progression/wiki/How-to-Install)
 

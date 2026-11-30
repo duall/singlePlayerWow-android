@@ -3,6 +3,8 @@
  */
 
 #include "IndividualProgression.h"
+#include <charconv>
+#include <stdexcept>
 
 IndividualProgression* IndividualProgression::instance()
 {
@@ -13,6 +15,8 @@ IndividualProgression* IndividualProgression::instance()
 
 bool IndividualProgression::hasPassedProgression(Player* player, ProgressionState state) const
 {
+    if (realmWideProgression)
+        return realmProgressionStage >= state;
     if (progressionLimit && state >= progressionLimit)
         return false;
     return player->GetPlayerSetting("mod-individual-progression", SETTING_PROGRESSION_STATE).value >= state;
@@ -20,7 +24,7 @@ bool IndividualProgression::hasPassedProgression(Player* player, ProgressionStat
 
 bool IndividualProgression::isExcludedFromProgression(Player* player) const
 {
-    if (!excludeAccounts)
+    if (realmWideProgression || !excludeAccounts)
         return false;
 
     std::string accountName;
@@ -29,13 +33,17 @@ bool IndividualProgression::isExcludedFromProgression(Player* player) const
     return accountNameFound && std::regex_match(accountName, excludedAccounts);
 }
 
-bool IndividualProgression::isBeforeProgression(Player* player, ProgressionState state)
+bool IndividualProgression::isBeforeProgression(Player* player, ProgressionState state) const
 {
+    if (realmWideProgression)
+        return realmProgressionStage < state;
     return player->GetPlayerSetting("mod-individual-progression", SETTING_PROGRESSION_STATE).value < state;
 }
 
 void IndividualProgression::UpdateProgressionState(Player* player, ProgressionState newState) const
 {
+    if (realmWideProgression)
+        return;
     if (progressionLimit && newState > progressionLimit)
         return;
     uint8 currentState = player->GetPlayerSetting("mod-individual-progression", SETTING_PROGRESSION_STATE).value;
@@ -45,9 +53,40 @@ void IndividualProgression::UpdateProgressionState(Player* player, ProgressionSt
     }
 }
 
-void IndividualProgression::ForceUpdateProgressionState(Player* player, ProgressionState newState)
+void IndividualProgression::ForceUpdateProgressionState(Player* player, ProgressionState newState) const
 {
+    if (realmWideProgression)
+        return;
     player->UpdatePlayerSetting("mod-individual-progression", SETTING_PROGRESSION_STATE, newState);
+}
+
+void IndividualProgression::SynchronizeRealmProgression(Player* player) const
+{
+    if (!realmWideProgression)
+        return;
+
+    if (player->GetPlayerSetting("mod-individual-progression", SETTING_PROGRESSION_STATE).value != realmProgressionStage)
+        player->UpdatePlayerSetting("mod-individual-progression", SETTING_PROGRESSION_STATE, realmProgressionStage);
+
+    for (uint32 stage = 1; stage <= PROGRESSION_WOTLK_TIER_5; ++stage)
+    {
+        uint32 questId = PROGRESSION_FLAG_MC + stage - 1;
+        QuestStatus status = player->GetQuestStatus(questId);
+        if (status != QUEST_STATUS_NONE && status != QUEST_STATUS_REWARDED)
+        {
+            uint16 slot = player->FindQuestSlot(questId);
+            if (slot < MAX_QUEST_LOG_SIZE)
+                player->SetQuestSlot(slot, 0);
+            player->RemoveActiveQuest(questId);
+        }
+        if (stage <= realmProgressionStage && !player->IsQuestRewarded(questId))
+        {
+            player->SetRewardedQuest(questId);
+            player->SendQuestUpdate(questId);
+        }
+        else if (stage > realmProgressionStage && player->IsQuestRewarded(questId))
+            player->RemoveRewardedQuest(questId);
+    }
 }
 
 void IndividualProgression::CheckAdjustments(Player* player) const
@@ -166,8 +205,10 @@ float IndividualProgression::ComputeVanillaAdjustment(uint8 playerLevel, float c
  *
  * @return progression level
  */
-uint8 IndividualProgression::GetAccountProgression(uint32 accountId)
+uint8 IndividualProgression::GetAccountProgression(uint32 accountId) const
 {
+    if (realmWideProgression)
+        return realmProgressionStage;
     uint8 progressionLevel = 0;
     if (!sWorld->getBoolConfig(CONFIG_PLAYER_SETTINGS_ENABLED))
     {
@@ -221,7 +262,7 @@ bool IndividualProgression::hasCustomProgressionValue(uint32 creatureEntry)
 
 void IndividualProgression::checkIPProgression(Player* killer)
 {
-    if (!enabled || disableDefaultProgression)
+    if (!enabled || realmWideProgression || disableDefaultProgression)
     {
         return;
     }
@@ -295,7 +336,7 @@ void IndividualProgression::checkIPProgression(Player* killer)
 
 void IndividualProgression::checkKillProgression(Player* killer, Creature* killed)
 {
-    if (!enabled)
+    if (!enabled || realmWideProgression)
     {
         return;
     }
@@ -365,10 +406,23 @@ void IndividualProgression::checkKillProgression(Player* killer, Creature* kille
 class IndividualPlayerProgression_WorldScript : public WorldScript
 {
 private:
-    static void LoadConfig()
+    static void LoadConfig(bool reload)
     {
         sIndividualProgression->customProgressionMap.clear();
         sIndividualProgression->enabled = sConfigMgr->GetOption<bool>("IndividualProgression.Enable", true);
+        if (!reload)
+        {
+            sIndividualProgression->realmWideProgression = sConfigMgr->GetOption<bool>("IndividualProgression.RealmWideProgression", false);
+            std::string stageText = sConfigMgr->GetOption<std::string>("IndividualProgression.RealmProgressionStage", "0");
+            int32 stage = 0;
+            auto result = std::from_chars(stageText.data(), stageText.data() + stageText.size(), stage);
+            if (result.ec != std::errc{} || result.ptr != stageText.data() + stageText.size() ||
+                stage < PROGRESSION_START || stage > PROGRESSION_WOTLK_TIER_5)
+                throw std::runtime_error("IndividualProgression.RealmProgressionStage must be between 0 and 18");
+            sIndividualProgression->realmProgressionStage = static_cast<uint8>(stage);
+            LOG_INFO("module", "Individual Progression realm-wide mode: {}, stage {} (restart required to change)",
+                sIndividualProgression->realmWideProgression, stage);
+        }
         sIndividualProgression->vanillaPowerAdjustment = sConfigMgr->GetOption<float>("IndividualProgression.VanillaPowerAdjustment", 1);
         sIndividualProgression->vanillaHealingAdjustment = sConfigMgr->GetOption<float>("IndividualProgression.VanillaHealingAdjustment", 1);
         sIndividualProgression->vanillaHealthAdjustment = sConfigMgr->GetOption<float>("IndividualProgression.VanillaHealthAdjustment", 1);
@@ -422,9 +476,9 @@ private:
 public:
     IndividualPlayerProgression_WorldScript() : WorldScript("IndividualProgression_WorldScript") { }
 
-    void OnBeforeConfigLoad(bool /*reload*/) override
+    void OnBeforeConfigLoad(bool reload) override
     {
-        LoadConfig();
+        LoadConfig(reload);
         LoadXpValues();
     }
 

@@ -37,6 +37,27 @@ test("preflight failure stops before downloads or builds", () => {
   assert.equal(count, 1);
 });
 
+test("APK-only build runs Gradle without WSL or native staging", () => {
+  const calls = [];
+  assert.throws(() => build({
+    platform: "win32",
+    apkOnly: true,
+    execute: (command, args, options) => {
+      calls.push({ command, args, options });
+      if (calls.length === 4) throw new Error("reached Gradle");
+    }
+  }), /reached Gradle/);
+  assert.deepEqual(calls.map(call => call.command).slice(0, 3), ["python", "py", "java"]);
+  assert.match(calls[3].args.at(-1), /gradlew\.bat" :app:assembleDebug"$/);
+  assert.equal(calls[3].options.windowsVerbatimArguments, true);
+});
+
+test("APK-only and preflight modes cannot be combined", () => {
+  assert.throws(() => build({
+    platform: "win32", apkOnly: true, checkOnly: true, execute: () => assert.fail()
+  }), /cannot be combined/);
+});
+
 test("unsupported hosts fail explicitly", () => {
-  assert.throws(() => build({ platform: "linux", execute: () => assert.fail() }), /Windows with WSL/);
+  assert.throws(() => build({ platform: "linux", execute: () => assert.fail() }), /Windows/);
 });
