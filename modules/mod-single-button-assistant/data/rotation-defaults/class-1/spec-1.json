@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "classId": 1,
+  "specialisationIndex": 1,
+  "profiles": [
+    {
+      "id": "starter-class-1-spec-1",
+      "name": "Fury Warrior starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "bloodthirst-1-single",
+            "spellId": 23881,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "whirlwind-2-single",
+            "spellId": 1680,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "execute-3-single",
+            "spellId": 5308,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "heroic-strike-4-single",
+            "spellId": 78,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "slam-5-single",
+            "spellId": 1464,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "whirlwind-1-cleave",
+            "spellId": 1680,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "cleave-2-cleave",
+            "spellId": 845,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "thunder-clap-3-cleave",
+            "spellId": 6343,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "whirlwind-1-aoe",
+            "spellId": 1680,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "cleave-2-aoe",
+            "spellId": 845,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "thunder-clap-3-aoe",
+            "spellId": 6343,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

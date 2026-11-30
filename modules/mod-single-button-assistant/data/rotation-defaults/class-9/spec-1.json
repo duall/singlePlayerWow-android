@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "classId": 9,
+  "specialisationIndex": 1,
+  "profiles": [
+    {
+      "id": "starter-class-9-spec-1",
+      "name": "Demonology Warlock starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "metamorphosis-1-single",
+            "spellId": 47241,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "self"
+          },
+          {
+            "id": "immolate-2-single",
+            "spellId": 348,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "corruption-3-single",
+            "spellId": 172,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "incinerate-4-single",
+            "spellId": 29722,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shadow-bolt-5-single",
+            "spellId": 686,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "seed-of-corruption-1-cleave",
+            "spellId": 27243,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "immolate-2-cleave",
+            "spellId": 348,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "incinerate-3-cleave",
+            "spellId": 29722,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "seed-of-corruption-1-aoe",
+            "spellId": 27243,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "immolate-2-aoe",
+            "spellId": 348,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "incinerate-3-aoe",
+            "spellId": 29722,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

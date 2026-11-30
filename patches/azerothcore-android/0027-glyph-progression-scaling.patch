@@ -1,0 +1,16 @@
+diff --git a/src/server/game/Entities/Player/Player.cpp b/src/server/game/Entities/Player/Player.cpp
+--- a/src/server/game/Entities/Player/Player.cpp
++++ b/src/server/game/Entities/Player/Player.cpp
+@@ -10043,6 +10043,12 @@ void Player::ApplySpellMod(uint32 spellId, SpellModOp op, T& basevalue, Spell* s
+ 
+     auto calculateSpellMod = [&](SpellModifier* mod)
+     {
++        // Preserve damage-derived shield capacity and Art of War's instant-cast modifier.
++        if ((spellId == 900007 || ((spellId == 53489 || spellId == 59578) && HasBattleHealerArtOfWar())) &&
++            mod->spellId == 89505 && mod->type == SPELLMOD_PCT &&
++            (op == SPELLMOD_ALL_EFFECTS || op == SPELLMOD_EFFECT1))
++            return;
++
+         // xinef: temporary pets cannot use charged mods of owner, needed for mirror image QQ they should use their own auras
+         if (temporaryPet && mod->ownerAura && mod->ownerAura->IsUsingCharges())
+             return;

@@ -1,54 +1,15 @@
 local PREFIX = "BygdokSBA"
+BINDING_HEADER_BYGDOKASSISTANT = "Bygdok Single Button Assistant"
+_G["BINDING_NAME_CLICK BygdokAssistantAction:LeftButton"] = "Activate recommendation"
 local fallbackIcon = "Interface\\Icons\\INV_Misc_QuestionMark"
 local actionIcon = fallbackIcon
 local recommendedSpell = 0
+local recommendedTargetType = "none"
 local awaitingResponse = false
 local responseDeadline = 0
 local elapsed = 0
 local moving = false
 local suppressClickUntil = 0
-local actionBars = {
-    "ActionButton", "BonusActionButton", "MultiBarBottomLeftButton",
-    "MultiBarBottomRightButton", "MultiBarLeftButton", "MultiBarRightButton",
-}
-
-local function IsAssistantMacro(body)
-    if not body then
-        return false
-    end
-    for line in string.gmatch(body .. "\n", "([^\n]*)\n") do
-        if string.match(line, "^%s*/click%s+BygdokAssistantAction%s*$") then
-            return true
-        end
-    end
-    return false
-end
-
-local function UpdateActionIcon(actionButton)
-    if not actionButton or not actionButton.action then
-        return
-    end
-    local actionType, macroId = GetActionInfo(actionButton.action)
-    if actionType ~= "macro" or not macroId or not IsAssistantMacro(GetMacroBody(macroId)) then
-        return
-    end
-    local name = actionButton:GetName()
-    local texture = name and _G[name .. "Icon"]
-    if texture then
-        texture:SetTexture(actionIcon)
-        texture:Show()
-    end
-end
-
-local function UpdateAllActionIcons()
-    for _, bar in ipairs(actionBars) do
-        for index = 1, 12 do
-            UpdateActionIcon(_G[bar .. index])
-        end
-    end
-end
-hooksecurefunc("ActionButton_Update", UpdateActionIcon)
-
 local button = CreateFrame("Button", "BygdokSingleButtonAssistant", UIParent)
 button:SetWidth(40)
 button:SetHeight(40)
@@ -139,7 +100,10 @@ local function UpdateVisuals()
     local start, duration, enabled = GetSpellCooldown(recommendedSpell)
     CooldownFrame_SetTimer(cooldown, start or 0, duration or 0, enabled or 0)
     local usable, noMana = IsUsableSpell(recommendedSpell)
-    local inRange = name and UnitExists("target") and IsSpellInRange(name, "target")
+    local targetUnit = recommendedTargetType == "self" and "player" or
+        (recommendedTargetType == "pet" and "pet" or
+        (recommendedTargetType == "currentTarget" and "target" or nil))
+    local inRange = name and targetUnit and UnitExists(targetUnit) and IsSpellInRange(name, targetUnit)
     if inRange == 0 then
         icon:SetVertexColor(1, 0.1, 0.1)
     elseif noMana then
@@ -173,9 +137,9 @@ listener:SetScript("OnEvent", function(self, event, prefix, message, channel, se
     end
     if event == "PLAYER_ENTERING_WORLD" then
         recommendedSpell = 0
+        recommendedTargetType = "none"
         actionIcon = fallbackIcon
         icon:SetTexture(actionIcon)
-        UpdateAllActionIcons()
         UpdateVisuals()
         SendAddonMessage(PREFIX, "WATCH", "WHISPER", UnitName("player"))
         return
@@ -197,7 +161,12 @@ listener:SetScript("OnEvent", function(self, event, prefix, message, channel, se
         local _, _, texture = GetSpellInfo(recommendedSpell)
         actionIcon = texture or fallbackIcon
         icon:SetTexture(actionIcon)
-        UpdateAllActionIcons()
+        UpdateVisuals()
+        return
+    end
+    local targetType = string.match(message, "^CASTTARGET:(%a+)$")
+    if targetType == "self" or targetType == "pet" or targetType == "currentTarget" or targetType == "none" then
+        recommendedTargetType = targetType
         UpdateVisuals()
     end
 end)

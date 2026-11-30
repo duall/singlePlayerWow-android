@@ -1,0 +1,316 @@
+--- /dev/null
++++ b/src/server/game/Maps/StallDiagnostics.h
+@@ -0,0 +1,241 @@
++#ifndef BYGDOK_STALL_DIAGNOSTICS_H
++#define BYGDOK_STALL_DIAGNOSTICS_H
++
++#include "Config.h"
++#include "Log.h"
++#include <atomic>
++#include <chrono>
++#include <condition_variable>
++#include <memory>
++#include <mutex>
++#include <sstream>
++#include <string>
++#include <thread>
++#include <vector>
++#ifdef __linux__
++#include <sys/syscall.h>
++#include <unistd.h>
++#endif
++
++namespace BygdokDiagnostics
++{
++struct Frame
++{
++    std::string detail;
++    std::chrono::steady_clock::time_point started;
++    bool botUpdate;
++};
++
++struct Worker
++{
++    std::mutex mutex;
++    std::vector<Frame> frames;
++    std::string thread;
++    long tid = 0;
++    unsigned botDepth = 0;
++    unsigned long long botCount = 0, slowCount = 0;
++    long long totalUs = 0, maxUs = 0, phaseMaxUs = 0;
++    std::string slowestBot, slowestPhase;
++    std::chrono::steady_clock::time_point summaryStarted = std::chrono::steady_clock::now();
++};
++
++class Monitor
++{
++public:
++    static Monitor& Instance()
++    {
++        static Monitor monitor;
++        return monitor;
++    }
++
++    bool Enabled() const { return enabled.load(std::memory_order_relaxed); }
++
++    void Start()
++    {
++        if (!sConfigMgr->GetOption<bool>("Bygdok.StallDiagnostics.Enable", false))
++            return;
++        std::lock_guard<std::mutex> lock(lifecycle);
++        if (thread.joinable())
++            return;
++        stopping = false;
++        enabled = true;
++        thread = std::thread([this] { Run(); });
++        LOG_INFO("server", "Bygdok stall diagnostics enabled: threshold 5000ms, repeat 10000ms");
++    }
++
++    void Stop()
++    {
++        std::lock_guard<std::mutex> lock(lifecycle);
++        enabled = false;
++        {
++            std::lock_guard<std::mutex> lock(wakeMutex);
++            stopping = true;
++        }
++        wake.notify_all();
++        if (thread.joinable())
++            thread.join();
++    }
++
++    std::shared_ptr<Worker> Current()
++    {
++        thread_local std::shared_ptr<Worker> worker;
++        if (!worker)
++        {
++            worker = std::make_shared<Worker>();
++            std::ostringstream id;
++            id << std::this_thread::get_id();
++            worker->thread = id.str();
++#ifdef __linux__
++            worker->tid = syscall(SYS_gettid);
++#endif
++            std::lock_guard<std::mutex> lock(registryMutex);
++            workers.emplace_back(worker);
++        }
++        return worker;
++    }
++
++    ~Monitor() { Stop(); }
++
++private:
++    void Run()
++    {
++        auto lastReport = std::chrono::steady_clock::time_point::min();
++        std::unique_lock<std::mutex> waitLock(wakeMutex);
++        while (!wake.wait_for(waitLock, std::chrono::seconds(1), [this] { return stopping; }))
++        {
++            waitLock.unlock();
++            auto now = std::chrono::steady_clock::now();
++            std::vector<std::string> reports;
++            std::vector<std::string> summaries;
++            {
++                std::lock_guard<std::mutex> registryLock(registryMutex);
++                for (auto it = workers.begin(); it != workers.end();)
++                {
++                    auto worker = it->lock();
++                    if (!worker)
++                    {
++                        it = workers.erase(it);
++                        continue;
++                    }
++                    ++it;
++                    std::lock_guard<std::mutex> workerLock(worker->mutex);
++                    if (now - worker->summaryStarted >= std::chrono::seconds(60))
++                    {
++                        if (worker->slowCount)
++                        {
++                            std::ostringstream summary;
++                            summary << "thread=" << worker->thread << " tid=" << worker->tid
++                                << " window_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(
++                                    now - worker->summaryStarted).count()
++                                << " completed_updates=" << worker->botCount
++                                << " slow_updates=" << worker->slowCount
++                                << " total_bot_ms=" << worker->totalUs / 1000
++                                << " max_bot_ms=" << worker->maxUs / 1000
++                                << " slowest_bot=[" << worker->slowestBot << "]"
++                                << " max_completed_phase_ms=" << worker->phaseMaxUs / 1000
++                                << " slowest_phase=[" << worker->slowestPhase << "]";
++                            summaries.push_back(summary.str());
++                        }
++                        worker->botCount = worker->slowCount = 0;
++                        worker->totalUs = worker->maxUs = worker->phaseMaxUs = 0;
++                        worker->slowestBot.clear();
++                        worker->slowestPhase.clear();
++                        worker->summaryStarted = now;
++                    }
++                    if (worker->frames.empty())
++                        continue;
++                    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
++                        now - worker->frames.front().started).count();
++                    if (elapsed < 5000)
++                        continue;
++                    std::ostringstream report;
++                    report << "thread=" << worker->thread << " tid=" << worker->tid << " elapsed_ms=" << elapsed;
++                    for (auto const& frame : worker->frames)
++                        report << " -> " << frame.detail << " phase_ms="
++                            << std::chrono::duration_cast<std::chrono::milliseconds>(now - frame.started).count();
++                    reports.push_back(report.str());
++                }
++                for (auto const& summary : summaries)
++                    LOG_ERROR("server", "BYGDOK_BOT_TIMING {}", summary);
++            }
++            if (!reports.empty() && (lastReport == std::chrono::steady_clock::time_point::min() ||
++                now - lastReport >= std::chrono::seconds(10)))
++            {
++                for (auto const& report : reports)
++                    LOG_ERROR("server", "BYGDOK_STALL {}", report);
++                lastReport = now;
++            }
++            waitLock.lock();
++        }
++    }
++
++    std::atomic<bool> enabled{false};
++    bool stopping = false;
++    std::mutex lifecycle, wakeMutex, registryMutex;
++    std::condition_variable wake;
++    std::thread thread;
++    std::vector<std::weak_ptr<Worker>> workers;
++};
++
++class Scope
++{
++public:
++    Scope(char const* operation, std::string const& detail = {})
++    {
++        if (!Monitor::Instance().Enabled())
++            return;
++        worker = Monitor::Instance().Current();
++        std::lock_guard<std::mutex> lock(worker->mutex);
++        // Bound nested markers; preserve the outer operation if recursion is excessive.
++        if (worker->frames.size() < 12)
++        {
++            worker->frames.push_back({std::string(operation) + " " + detail,
++                std::chrono::steady_clock::now(), std::string(operation) == "bot-ai-update"});
++            if (worker->frames.back().botUpdate)
++                ++worker->botDepth;
++            pushed = true;
++        }
++    }
++
++    ~Scope()
++    {
++        if (pushed)
++        {
++            std::lock_guard<std::mutex> lock(worker->mutex);
++            auto const& frame = worker->frames.back();
++            auto us = std::chrono::duration_cast<std::chrono::microseconds>(
++                std::chrono::steady_clock::now() - frame.started).count();
++            if (frame.botUpdate)
++            {
++                --worker->botDepth;
++                ++worker->botCount;
++                worker->totalUs += us;
++                if (us >= 100000)
++                    ++worker->slowCount;
++                if (us > worker->maxUs)
++                {
++                    worker->maxUs = us;
++                    worker->slowestBot = frame.detail;
++                }
++            }
++            else if (worker->botDepth && us > worker->phaseMaxUs &&
++                frame.detail.compare(0, 15, "bot-ai-internal") != 0)
++            {
++                worker->phaseMaxUs = us;
++                worker->slowestPhase = frame.detail;
++            }
++            worker->frames.pop_back();
++        }
++    }
++
++    Scope(Scope const&) = delete;
++    Scope& operator=(Scope const&) = delete;
++
++private:
++    std::shared_ptr<Worker> worker;
++    bool pushed = false;
++};
++
++inline bool Enabled() { return Monitor::Instance().Enabled(); }
++}
++#endif
+--- a/src/server/game/Maps/MapUpdater.cpp
++++ b/src/server/game/Maps/MapUpdater.cpp
+@@ -22,6 +22,7 @@
+ #include "Map.h"
+ #include "MapMgr.h"
+ #include "Metric.h"
++#include "StallDiagnostics.h"
+ 
+ class UpdateRequest
+ {
+@@ -43,6 +44,8 @@
+     void call() override
+     {
+         METRIC_TIMER("map_update_time_diff", METRIC_TAG("map_id", std::to_string(m_map.GetId())));
++        BygdokDiagnostics::Scope diagnostic("map-update", BygdokDiagnostics::Enabled() ?
++            "map=" + std::to_string(m_map.GetId()) + " instance=" + std::to_string(m_map.GetInstanceId()) : "");
+         m_map.Update(m_diff, s_diff);
+         m_updater.update_finished();
+     }
+@@ -64,6 +67,7 @@
+ 
+     void call() override
+     {
++        BygdokDiagnostics::Scope diagnostic("map-preload", BygdokDiagnostics::Enabled() ? std::to_string(_mapId) : "");
+         Map* map = sMapMgr->CreateBaseMap(_mapId);
+         LOG_INFO("server.loading", ">> Loading All Grids For Map {} ({})", map->GetId(), map->GetMapName());
+         map->LoadAllGrids();
+@@ -82,6 +86,7 @@
+ 
+     void call() override
+     {
++        BygdokDiagnostics::Scope diagnostic("lfg-update");
+         sLFGMgr->Update(m_diff, 1);
+         m_updater.update_finished();
+     }
+@@ -96,6 +101,7 @@
+ 
+ void MapUpdater::activate(std::size_t num_threads)
+ {
++    BygdokDiagnostics::Monitor::Instance().Start();
+     _workerThreads.reserve(num_threads);
+     for (std::size_t i = 0; i < num_threads; ++i)
+     {
+@@ -105,6 +111,7 @@
+ 
+ void MapUpdater::deactivate()
+ {
++    BygdokDiagnostics::Monitor::Instance().Stop();
+     _cancelationToken = true;
+ 
+     wait();  // This is where we wait for tasks to complete
+--- a/src/server/game/Movement/MovementGenerators/PathGenerator.cpp
++++ b/src/server/game/Movement/MovementGenerators/PathGenerator.cpp
+@@ -23,6 +23,7 @@
+ #include "MMapMgr.h"
+ #include "Map.h"
+ #include "Metric.h"
++#include "StallDiagnostics.h"
+ #include "Player.h"
+ #include "WorldSession.h"
+ 
+@@ -156,6 +157,10 @@
+ 
+ bool PathGenerator::CalculatePath(float x, float y, float z, float destX, float destY, float destZ, bool forceDest)
+ {
++    BygdokDiagnostics::Scope diagnostic("pathfinding", BygdokDiagnostics::Enabled() ?
++        "guid=" + _source->GetGUID().ToString() + " map=" + std::to_string(_source->GetMapId()) +
++        " from=" + std::to_string(x) + "," + std::to_string(y) + "," + std::to_string(z) +
++        " to=" + std::to_string(destX) + "," + std::to_string(destY) + "," + std::to_string(destZ) : "");
+     if (!Acore::IsValidMapCoord(destX, destY, destZ) || !Acore::IsValidMapCoord(x, y, z))
+         return false;
+ 

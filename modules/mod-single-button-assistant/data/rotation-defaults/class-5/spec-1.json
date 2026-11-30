@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "classId": 5,
+  "specialisationIndex": 1,
+  "profiles": [
+    {
+      "id": "starter-class-5-spec-1",
+      "name": "Holy Priest starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "smite-1-single",
+            "spellId": 585,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "holy-fire-2-single",
+            "spellId": 14914,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shadow-word--pain-3-single",
+            "spellId": 589,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "mind-blast-4-single",
+            "spellId": 8092,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "smite-1-cleave",
+            "spellId": 585,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "holy-fire-2-cleave",
+            "spellId": 14914,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "smite-1-aoe",
+            "spellId": 585,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "holy-fire-2-aoe",
+            "spellId": 14914,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

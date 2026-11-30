@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,10 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.denartes.bygdoketernal.realm.RealmModConfig
 import com.denartes.bygdoketernal.realm.RealmModDefinition
 import com.denartes.bygdoketernal.realm.RealmMods
+import com.denartes.bygdoketernal.realm.RealmMaxPlayerLevelSettingsStore
+import com.denartes.bygdoketernal.realm.RealmStallDiagnosticsSettingsStore
+import com.denartes.bygdoketernal.realm.RealmPaths
 import com.denartes.bygdoketernal.realm.RealmRuntime
 import com.denartes.bygdoketernal.realm.RealmOllamaConfig
 import com.denartes.bygdoketernal.realm.RealmOllamaDriverStore
@@ -47,9 +52,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun ModsScreen(editable: Boolean, onEditingChanged: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun ModsScreen(
+    editable: Boolean,
+    onEditingChanged: (Boolean) -> Unit,
+    onRotationEditorChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { realmModConfigStore(context) }
+    val maxPlayerLevelStore = remember(context) { RealmMaxPlayerLevelSettingsStore(context) }
+    val diagnosticsStore = remember(context) {
+        RealmStallDiagnosticsSettingsStore(RealmPaths(context).worldserverConf) {
+            context.assets.open("worldserver.conf").bufferedReader().use { it.readText() }
+        }
+    }
     val drivers = remember(context) {
         RealmOllamaDriverStore(File(context.filesDir, "ollama-drivers"), Build.VERSION.SDK_INT)
     }
@@ -69,6 +85,21 @@ fun ModsScreen(editable: Boolean, onEditingChanged: (Boolean) -> Unit, modifier:
     var message by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     var driverName by remember { mutableStateOf<String?>(null) }
+    var maxPlayerLevel by rememberSaveable { mutableStateOf(RealmMaxPlayerLevelSettingsStore.DEFAULT_MAX_PLAYER_LEVEL) }
+    var maxPlayerLevelInput by rememberSaveable { mutableStateOf(maxPlayerLevel.toString()) }
+    var stallDiagnosticsEnabled by remember { mutableStateOf(false) }
+    var diagnosticsLoaded by remember { mutableStateOf(false) }
+    var rotationEditor by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(rotationEditor) { onRotationEditorChanged(rotationEditor) }
+    if (rotationEditor) {
+        SbaRotationEditor(
+            onEditingChanged = onEditingChanged,
+            onBack = { rotationEditor = false },
+            modifier = modifier
+        )
+        return
+    }
 
     fun perform(action: suspend () -> Unit) {
         working = true
@@ -81,7 +112,7 @@ fun ModsScreen(editable: Boolean, onEditingChanged: (Boolean) -> Unit, modifier:
                 throw cancelled
             } catch (error: IOException) {
                 failed = true
-                message = "Could not read or save module settings: ${error.message}"
+                message = "Could not read or save realm settings: ${error.message}"
             } catch (error: IllegalArgumentException) {
                 failed = true
                 message = error.message ?: "Invalid module configuration"
@@ -112,14 +143,21 @@ fun ModsScreen(editable: Boolean, onEditingChanged: (Boolean) -> Unit, modifier:
     }
 
     fun load() = perform {
+        diagnosticsLoaded = false
         configs = withContext(Dispatchers.IO) { RealmMods.all.associateWith(store::load) }
         driverName = withContext(Dispatchers.IO) { drivers.selected()?.name }
+        maxPlayerLevel = withContext(Dispatchers.IO) { maxPlayerLevelStore.load() }
+        maxPlayerLevelInput = maxPlayerLevel.toString()
+        stallDiagnosticsEnabled = withContext(Dispatchers.IO) { diagnosticsStore.load() }
+        diagnosticsLoaded = true
     }
 
     LaunchedEffect(store) { load() }
     val selected = RealmMods.all.find { it.id == selectedId }
     val dirty = baseText.isNotEmpty() && RealmModConfig.values(baseText) != draft
-    LaunchedEffect(dirty) { onEditingChanged(dirty) }
+    val maxPlayerLevelDirty = maxPlayerLevelInput != maxPlayerLevel.toString()
+    val hasUnsavedChanges = dirty || maxPlayerLevelDirty
+    LaunchedEffect(hasUnsavedChanges) { onEditingChanged(hasUnsavedChanges) }
     val canEdit = editable && !working && configs.size == RealmMods.all.size
     val botsEnabled = configs[RealmMods.playerbots]?.let { RealmModConfig.enabled(RealmMods.playerbots, it) } ?: false
 
@@ -130,15 +168,92 @@ fun ModsScreen(editable: Boolean, onEditingChanged: (Boolean) -> Unit, modifier:
             style = MaterialTheme.typography.bodySmall
         )
         if (!editable) Text("Stop the server before changing mods.", color = MaterialTheme.colorScheme.primary)
-        if (dirty) Text("Unsaved settings. Save or discard before starting the server.", color = MaterialTheme.colorScheme.primary)
+        if (hasUnsavedChanges) Text("Unsaved settings. Save or discard before starting the server.", color = MaterialTheme.colorScheme.primary)
         if (working) Text("Loading / saving settings...")
         message?.let {
             Text(it, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         }
-        if (configs.isEmpty() && !working) {
+        if ((configs.isEmpty() || !diagnosticsLoaded) && !working) {
             Button(onClick = ::load) { Text("Retry loading settings") }
         } else if (selected == null || baseText.isEmpty()) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Server diagnostics", style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Enable server stall diagnostics", modifier = Modifier.weight(1f))
+                                Switch(
+                                    checked = stallDiagnosticsEnabled,
+                                    enabled = canEdit && diagnosticsLoaded,
+                                    onCheckedChange = { enabled ->
+                                        perform {
+                                            withContext(Dispatchers.IO) {
+                                                RealmRuntime.editModSettings { diagnosticsStore.save(enabled) }
+                                            }
+                                            stallDiagnosticsEnabled = enabled
+                                            message = "Server stall diagnostics ${if (enabled) "enabled" else "disabled"}. Applies on the next server start."
+                                        }
+                                    }
+                                )
+                            }
+                            Text(
+                                "Automatically saves. Reports map, bot action and pathfinding work lasting over five seconds to the Console and Server.log. Enable temporarily when investigating freezes; adds diagnostic overhead.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Progression", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Maximum player level also sets the maximum level for random playerbots. Changes apply on the next server start.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = maxPlayerLevelInput,
+                                    onValueChange = { maxPlayerLevelInput = it },
+                                    enabled = canEdit,
+                                    label = { Text("Maximum player level (1-80)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    enabled = canEdit && maxPlayerLevelDirty &&
+                                        (maxPlayerLevelInput.toIntOrNull()?.let {
+                                            it in RealmMaxPlayerLevelSettingsStore.MIN_PLAYER_LEVEL..RealmMaxPlayerLevelSettingsStore.MAX_PLAYER_LEVEL
+                                        } == true),
+                                    onClick = {
+                                        val level = requireNotNull(maxPlayerLevelInput.toIntOrNull())
+                                        perform {
+                                            withContext(Dispatchers.IO) {
+                                                RealmRuntime.editModSettings {
+                                                    maxPlayerLevelStore.save(level)
+                                                }
+                                            }
+                                            configs = configs + (
+                                                RealmMods.playerbots to withContext(Dispatchers.IO) {
+                                                    store.load(RealmMods.playerbots)
+                                                }
+                                            )
+                                            maxPlayerLevel = level
+                                            maxPlayerLevelInput = level.toString()
+                                            message = "Maximum player level saved."
+                                        }
+                                    }
+                                ) { Text("Save") }
+                            }
+                        }
+                    }
+                }
                 items(RealmMods.all, key = { it.id }) { mod ->
                     val config = configs[mod]
                     val requested = config?.let { RealmModConfig.enabled(mod, it) } ?: false
@@ -166,6 +281,12 @@ fun ModsScreen(editable: Boolean, onEditingChanged: (Boolean) -> Unit, modifier:
                                 style = MaterialTheme.typography.bodySmall
                             )
                             if (mod.warning.isNotEmpty()) Text(mod.warning, style = MaterialTheme.typography.bodySmall)
+                            if (mod == RealmMods.singleButtonAssistant) {
+                                TextButton(
+                                    enabled = !working && !maxPlayerLevelDirty,
+                                    onClick = { rotationEditor = true }
+                                ) { Text("Edit rotations") }
+                            }
                             if (mod.id == "mod-llm-chatter" && config != null) {
                                 val managed = RealmOllamaConfig.managed(config)
                                 Text(
@@ -216,7 +337,7 @@ fun ModsScreen(editable: Boolean, onEditingChanged: (Boolean) -> Unit, modifier:
                                 }
                             }
                             TextButton(
-                                enabled = config != null && !working,
+                                enabled = config != null && !working && !maxPlayerLevelDirty,
                                 onClick = {
                                     baseText = config.orEmpty()
                                     draft = RealmModConfig.values(baseText)
@@ -274,7 +395,14 @@ fun ModsScreen(editable: Boolean, onEditingChanged: (Boolean) -> Unit, modifier:
                         )
                     }
                 }
-                items(draft.keys.filter { it != RealmModConfig.ENABLED_KEY && it.contains(search, ignoreCase = true) }, key = { it }) { key ->
+                items(
+                    draft.keys.filter {
+                        it != RealmModConfig.ENABLED_KEY &&
+                            !(selected == RealmMods.playerbots && it == RealmMaxPlayerLevelSettingsStore.PLAYERBOTS_KEY) &&
+                            it.contains(search, ignoreCase = true)
+                    },
+                    key = { it }
+                ) { key ->
                     OutlinedTextField(
                         value = draft.getValue(key),
                         onValueChange = { value -> draft = draft + (key to value) },

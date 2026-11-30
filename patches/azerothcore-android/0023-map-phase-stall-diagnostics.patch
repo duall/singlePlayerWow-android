@@ -1,0 +1,242 @@
+diff --git a/src/server/game/Maps/Map.cpp b/src/server/game/Maps/Map.cpp
+index ba4c57ed8..a3e744ef2 100644
+--- a/src/server/game/Maps/Map.cpp
++++ b/src/server/game/Maps/Map.cpp
+@@ -38,6 +38,7 @@
+ #include "Pet.h"
+ #include "PoolMgr.h"
+ #include "ScriptMgr.h"
++#include "StallDiagnostics.h"
+ #include "TC9Sidecar.h"
+ #include "Transport.h"
+ #include "VMapFactory.h"
+@@ -48,6 +49,21 @@
+ 
+ #define MAP_INVALID_ZONE        0xFFFFFFFF
+ 
++namespace
++{
++std::string DiagnosticMapObject(WorldObject const* object)
++{
++    if (!BygdokDiagnostics::Enabled())
++        return {};
++    return "name=" + object->GetName() + " guid=" + object->GetGUID().ToString() +
++        " entry=" + std::to_string(object->GetEntry()) +
++        " map=" + std::to_string(object->GetMapId()) +
++        " instance=" + std::to_string(object->GetInstanceId()) +
++        " pos=" + std::to_string(object->GetPositionX()) + "," +
++        std::to_string(object->GetPositionY()) + "," + std::to_string(object->GetPositionZ());
++}
++}
++
+ ZoneDynamicInfo::ZoneDynamicInfo() : MusicId(0), DefaultWeather(nullptr), WeatherId(WEATHER_STATE_FINE),
+                                      WeatherGrade(0.0f), OverrideLightId(0), LightFadeInTime(0) { }
+ 
+@@ -436,29 +452,43 @@ void Map::UpdatePlayerZoneStats(uint32 oldZone, uint32 newZone)
+ void Map::Update(const uint32 t_diff, const uint32 s_diff, bool  /*thread*/)
+ {
+     if (t_diff)
++    {
++        BygdokDiagnostics::Scope diagnostic("map-collision");
+         _mapCollisionData.GetDynamicTree().update(t_diff);
++    }
+ 
+     // Update world sessions and players
+-    for (m_mapRefIter = m_mapRefMgr.begin(); m_mapRefIter != m_mapRefMgr.end(); ++m_mapRefIter)
+     {
+-        Player* player = m_mapRefIter->GetSource();
+-        if (player && player->IsInWorld())
++        BygdokDiagnostics::Scope diagnostic("map-sessions");
++        for (m_mapRefIter = m_mapRefMgr.begin(); m_mapRefIter != m_mapRefMgr.end(); ++m_mapRefIter)
+         {
+-            // Update session
+-            WorldSession* session = player->GetSession();
+-            MapSessionFilter updater(session);
+-            session->Update(s_diff, updater);
+-
+-            // update players at tick
+-            if (!t_diff)
+-                player->Update(s_diff);
++            Player* player = m_mapRefIter->GetSource();
++            if (player && player->IsInWorld())
++            {
++                BygdokDiagnostics::Scope playerDiagnostic("map-session-player", DiagnosticMapObject(player));
++                // Update session
++                WorldSession* session = player->GetSession();
++                MapSessionFilter updater(session);
++                session->Update(s_diff, updater);
++
++                // update players at tick
++                if (!t_diff)
++                {
++                    BygdokDiagnostics::Scope tickDiagnostic("player-update");
++                    player->Update(s_diff);
++                }
++            }
+         }
+     }
+ 
+-    Events.Update(t_diff);
++    {
++        BygdokDiagnostics::Scope diagnostic("map-events");
++        Events.Update(t_diff);
++    }
+ 
+     if (!t_diff)
+     {
++        BygdokDiagnostics::Scope diagnostic("map-delayed-visibility");
+         HandleDelayedVisibility();
+         return;
+     }
+@@ -466,6 +496,7 @@ void Map::Update(const uint32 t_diff, const uint32 s_diff, bool  /*thread*/)
+     /// Process any due respawns (non-compatibility mode spawns)
+     if (!sWorld->getBoolConfig(CONFIG_RESPAWN_FORCE_COMPATIBILITY_MODE))
+     {
++        BygdokDiagnostics::Scope diagnostic("map-respawns");
+         if (_respawnCheckTimer <= t_diff)
+         {
+             ProcessRespawns();
+@@ -475,58 +506,96 @@ void Map::Update(const uint32 t_diff, const uint32 s_diff, bool  /*thread*/)
+             _respawnCheckTimer -= t_diff;
+     }
+ 
+-    _updatableObjectListRecheckTimer.Update(t_diff);
+-    resetMarkedCells();
++    {
++        BygdokDiagnostics::Scope diagnostic("map-marked-cells-reset");
++        _updatableObjectListRecheckTimer.Update(t_diff);
++        resetMarkedCells();
++    }
+ 
+     // Update players
+-    for (m_mapRefIter = m_mapRefMgr.begin(); m_mapRefIter != m_mapRefMgr.end(); ++m_mapRefIter)
+     {
+-        Player* player = m_mapRefIter->GetSource();
+-
+-        if (!player || !player->IsInWorld())
+-            continue;
++        BygdokDiagnostics::Scope diagnostic("map-players");
++        for (m_mapRefIter = m_mapRefMgr.begin(); m_mapRefIter != m_mapRefMgr.end(); ++m_mapRefIter)
++        {
++            Player* player = m_mapRefIter->GetSource();
+ 
+-        player->Update(s_diff);
++            if (!player || !player->IsInWorld())
++                continue;
+ 
+-        if (_updatableObjectListRecheckTimer.Passed())
+-        {
+-            MarkNearbyCellsOf(player);
++            BygdokDiagnostics::Scope playerDiagnostic("map-player", DiagnosticMapObject(player));
++            {
++                BygdokDiagnostics::Scope tickDiagnostic("player-update");
++                player->Update(s_diff);
++            }
+ 
+-            // If player is using far sight, update viewpoint
+-            if (WorldObject* viewPoint = player->GetViewpoint())
++            if (_updatableObjectListRecheckTimer.Passed())
+             {
+-                if (Creature* viewCreature = viewPoint->ToCreature())
+-                    MarkNearbyCellsOf(viewCreature);
+-                else if (DynamicObject* viewObject = viewPoint->ToDynObject())
+-                    MarkNearbyCellsOf(viewObject);
++                BygdokDiagnostics::Scope cellsDiagnostic("map-nearby-cells");
++                MarkNearbyCellsOf(player);
++
++                // If player is using far sight, update viewpoint
++                if (WorldObject* viewPoint = player->GetViewpoint())
++                {
++                    if (Creature* viewCreature = viewPoint->ToCreature())
++                        MarkNearbyCellsOf(viewCreature);
++                    else if (DynamicObject* viewObject = viewPoint->ToDynObject())
++                        MarkNearbyCellsOf(viewObject);
++                }
+             }
+         }
+     }
+ 
+-    UpdateNonPlayerObjects(t_diff);
++    {
++        BygdokDiagnostics::Scope diagnostic("map-nonplayer-objects");
++        UpdateNonPlayerObjects(t_diff);
++    }
+ 
+-    SendObjectUpdates();
++    {
++        BygdokDiagnostics::Scope diagnostic("map-send-object-updates");
++        SendObjectUpdates();
++    }
+ 
+     ///- Process necessary scripts
+     if (!m_scriptSchedule.empty())
+     {
++        BygdokDiagnostics::Scope diagnostic("map-scheduled-scripts");
+         i_scriptLock = true;
+         ScriptsProcess();
+         i_scriptLock = false;
+     }
+ 
+-    MoveAllCreaturesInMoveList();
+-    MoveAllGameObjectsInMoveList();
+-    MoveAllDynamicObjectsInMoveList();
+-
+-    HandleDelayedVisibility();
+-
+-    UpdatePlayersRedirectKickEvent(t_diff);
+-
+-    UpdateWeather(t_diff);
+-    UpdateExpiredCorpses(t_diff);
+-
+-    sScriptMgr->OnMapUpdate(this, t_diff);
++    {
++        BygdokDiagnostics::Scope diagnostic("map-move-creatures");
++        MoveAllCreaturesInMoveList();
++    }
++    {
++        BygdokDiagnostics::Scope diagnostic("map-move-gameobjects");
++        MoveAllGameObjectsInMoveList();
++    }
++    {
++        BygdokDiagnostics::Scope diagnostic("map-move-dynamicobjects");
++        MoveAllDynamicObjectsInMoveList();
++    }
++    {
++        BygdokDiagnostics::Scope diagnostic("map-delayed-visibility");
++        HandleDelayedVisibility();
++    }
++    {
++        BygdokDiagnostics::Scope diagnostic("map-player-redirect-kicks");
++        UpdatePlayersRedirectKickEvent(t_diff);
++    }
++    {
++        BygdokDiagnostics::Scope diagnostic("map-weather");
++        UpdateWeather(t_diff);
++    }
++    {
++        BygdokDiagnostics::Scope diagnostic("map-expired-corpses");
++        UpdateExpiredCorpses(t_diff);
++    }
++    {
++        BygdokDiagnostics::Scope diagnostic("map-script-hooks");
++        sScriptMgr->OnMapUpdate(this, t_diff);
++    }
+ 
+     METRIC_VALUE("map_creatures", uint64(GetObjectsStore().Size<Creature>()),
+         METRIC_TAG("map_id", std::to_string(GetId())),
+@@ -554,6 +623,7 @@ void Map::UpdateNonPlayerObjects(uint32 const diff)
+                 continue;
+             }
+ 
++            BygdokDiagnostics::Scope diagnostic("map-object-update", DiagnosticMapObject(obj));
+             obj->Update(diff);
+ 
+             if (!obj->IsUpdateNeeded())
+@@ -575,6 +645,7 @@ void Map::UpdateNonPlayerObjects(uint32 const diff)
+             if (!obj->IsInWorld())
+                 continue;
+ 
++            BygdokDiagnostics::Scope diagnostic("map-object-update", DiagnosticMapObject(obj));
+             obj->Update(diff);
+         }
+     }

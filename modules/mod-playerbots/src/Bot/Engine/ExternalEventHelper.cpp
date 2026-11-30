@@ -7,6 +7,7 @@
 #include "ExternalEventHelper.h"
 #include "ChatHelper.h"
 #include "Playerbots.h"
+#include "StallDiagnostics.h"
 #include "Trigger.h"
 
 bool ExternalEventHelper::ParseChatCommand(std::string const command, Player* owner)
@@ -48,14 +49,24 @@ void ExternalEventHelper::HandlePacket(std::map<uint16, std::string>& handlers, 
     uint16 opcode = packet.GetOpcode();
     std::string const name = handlers[opcode];
     if (name.empty())
+    {
+        if (opcode == SMSG_GROUP_INVITE && BygdokDiagnostics::Enabled())
+            LOG_INFO("server", "BYGDOK_INVITE stage=event-failed reason=missing-handler");
         return;
+    }
 
     Trigger* trigger = aiObjectContext->GetTrigger(name);
     if (!trigger)
+    {
+        if (opcode == SMSG_GROUP_INVITE && BygdokDiagnostics::Enabled())
+            LOG_INFO("server", "BYGDOK_INVITE stage=event-failed reason=missing-trigger");
         return;
+    }
 
     WorldPacket p(packet);
     trigger->ExternalEvent(p, owner);
+    if (opcode == SMSG_GROUP_INVITE && BygdokDiagnostics::Enabled())
+        LOG_INFO("server", "BYGDOK_INVITE stage=event-injected");
 }
 
 bool ExternalEventHelper::HandleCommand(std::string const name, std::string const param, Player* owner)

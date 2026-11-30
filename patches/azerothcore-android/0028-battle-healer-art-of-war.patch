@@ -1,0 +1,58 @@
+diff --git a/src/server/game/Entities/Unit/Unit.h b/src/server/game/Entities/Unit/Unit.h
+--- a/src/server/game/Entities/Unit/Unit.h
++++ b/src/server/game/Entities/Unit/Unit.h
+@@ -1511,2 +1511,6 @@ public:
+     [[nodiscard]] bool HasAura(uint32 spellId, ObjectGuid casterGUID = ObjectGuid::Empty, ObjectGuid itemCasterGUID = ObjectGuid::Empty, uint8 reqEffMask = 0) const;
++    [[nodiscard]] bool HasBattleHealerArtOfWar() const
++    {
++        return IsPlayer() && HasAura(900001) && HasAura(20165);
++    }
+     [[nodiscard]] bool HasAuraType(AuraType auraType) const;
+diff --git a/src/server/game/Spells/Auras/SpellAuras.cpp b/src/server/game/Spells/Auras/SpellAuras.cpp
+--- a/src/server/game/Spells/Auras/SpellAuras.cpp
++++ b/src/server/game/Spells/Auras/SpellAuras.cpp
+@@ -369,4 +369,6 @@ Aura::Aura(AuraCreateInfo& createInfo)
+     m_maxDuration = CalcMaxDuration(caster);
+     m_duration = m_maxDuration;
+     m_procCharges = CalcMaxCharges(caster);
++    if ((GetId() == 53489 || GetId() == 59578) && caster && caster->HasBattleHealerArtOfWar())
++        m_procCharges = 1;
+     m_isUsingCharges = m_procCharges != 0;
+@@ -848,6 +850,19 @@ void Aura::Update(uint32 diff, Unit* caster)
+ {
++    bool const battleHealerArtOfWar = (GetId() == 53489 || GetId() == 59578) &&
++        caster && caster->HasBattleHealerArtOfWar();
++    if ((GetId() == 53489 || GetId() == 59578) && !battleHealerArtOfWar && GetCharges() > 1)
++        SetCharges(1);
++
+     if (m_duration > 0)
+     {
+         m_duration -= diff;
++        if (battleHealerArtOfWar && GetMaxDuration() > 0)
++        {
++            while (m_duration <= 0 && GetCharges() > 1)
++            {
++                SetCharges(GetCharges() - 1);
++                SetDuration(m_duration + GetMaxDuration());
++            }
++        }
+         if (m_duration < 0)
+             m_duration = 0;
+@@ -1014,2 +1030,5 @@ uint8 Aura::CalcMaxCharges(Unit* caster) const
+ {
++    if ((GetId() == 53489 || GetId() == 59578) && caster && caster->HasBattleHealerArtOfWar())
++        return 3;
++
+     uint32 maxProcCharges = m_spellInfo->ProcCharges;
+@@ -1110,6 +1129,10 @@ bool Aura::ModStackAmount(int32 num, AuraRemoveMode removeMode, bool periodicReset)
+ 
+         // reset charges
+-        SetCharges(CalcMaxCharges());
++        Unit* caster = GetCaster();
++        if ((GetId() == 53489 || GetId() == 59578) && caster && caster->HasBattleHealerArtOfWar())
++            SetCharges(std::min<uint8>(GetCharges() + 1, 3));
++        else
++            SetCharges(CalcMaxCharges());
+     }
+ 
+     SetStackAmount(stackAmount);

@@ -89,6 +89,35 @@ class RealmModConfigTest {
     }
 
     @Test
+    fun `dungeon finder expansion remains enabled without playerbots and persists its settings`() {
+        val directory = Files.createTempDirectory("realm-lfg-expansion").toFile()
+        try {
+            val lfg = RealmMods.all.single { it.id == "mod-lfg-expansion" }
+            val store = RealmModConfigStore(File(directory, "saved")) { definition ->
+                if (definition == lfg) {
+                    "LfgExpansion.Enable = 1\nLfgExpansion.BotLock = 1\nLfgExpansion.BotTier = 0\n"
+                } else {
+                    definition.enableKeys.joinToString("\n") { "$it = 1" }
+                }
+            }
+            store.setEnabled(RealmMods.playerbots, false)
+            store.save(lfg, store.load(lfg).replace("LfgExpansion.BotTier = 0", "LfgExpansion.BotTier = 1"))
+            val runtime = File(directory, "runtime")
+            store.install(runtime)
+            val effective = File(runtime, lfg.configFile).readText()
+            assertTrue(RealmModConfig.enabled(lfg, effective))
+            assertEquals("1", RealmModConfig.values(effective)["LfgExpansion.BotTier"])
+            assertTrue(File(runtime, "${lfg.configFile}.dist").isFile)
+            store.setEnabled(lfg, false)
+            store.install(runtime)
+            assertFalse(RealmModConfig.enabled(lfg, File(runtime, lfg.configFile).readText()))
+            assertEquals("1", RealmModConfig.values(store.load(lfg))["LfgExpansion.BotTier"])
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `disabled auction house and duel reset turn off both features`() {
         for (id in listOf("mod-ah-bot-plus", "mod-duel-reset")) {
             val definition = RealmMods.all.single { it.id == id }
@@ -235,13 +264,15 @@ class RealmModConfigTest {
     }
 
     @Test
-    fun `catalog exactly matches module manifest and all bundled configs validate`() {
+    fun `catalog matches configurable modules and all bundled configs validate`() {
         val repo = generateSequence(File(checkNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .first { File(it, "modules/manifest.json").isFile }
         val manifest = File(repo, "modules/manifest.json").readText()
         val ids = Regex(""""name"\s*:\s*"([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toSet()
-        assertEquals(ids, RealmMods.all.map { it.id }.toSet())
-        assertEquals(16, RealmMods.all.size)
+        val catalog = RealmMods.all.map { it.id }.toSet()
+        val alwaysEnabledModules = (ids - catalog).filter { !File(repo, "modules/$it/conf").isDirectory }.toSet()
+        assertEquals(ids - alwaysEnabledModules, catalog)
+        assertEquals(17, RealmMods.all.size)
         for (definition in RealmMods.all) {
             val canonical = File(repo, "configs/modules/${definition.configFile}")
             val template = File(repo, "configs/modules/${definition.configFile}.dist")

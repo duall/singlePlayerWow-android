@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "classId": 11,
+  "specialisationIndex": 0,
+  "profiles": [
+    {
+      "id": "starter-class-11-spec-0",
+      "name": "Balance Druid starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "moonfire-1-single",
+            "spellId": 8921,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "insect-swarm-2-single",
+            "spellId": 5570,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "starfire-3-single",
+            "spellId": 2912,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "wrath-4-single",
+            "spellId": 5176,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "wrath-1-cleave",
+            "spellId": 5176,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "starfire-2-cleave",
+            "spellId": 2912,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "moonfire-3-cleave",
+            "spellId": 8921,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "wrath-1-aoe",
+            "spellId": 5176,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "starfire-2-aoe",
+            "spellId": 2912,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "moonfire-3-aoe",
+            "spellId": 8921,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

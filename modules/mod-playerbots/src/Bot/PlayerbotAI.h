@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PLAYERBOTAI_H
 
 #include "Chat.h"
+#include "ChatDiagnostics.h"
 #include "ChatFilter.h"
 #include "ChatHelper.h"
 #include "CreatureData.h"
@@ -355,7 +356,7 @@ class PacketHandlingHelper
 {
 public:
     void AddHandler(uint16 opcode, std::string const handler);
-    void Handle(ExternalEventHelper& helper);
+    void Handle(ExternalEventHelper& helper, Player* bot = nullptr);
     void AddPacket(WorldPacket const& packet);
 
 private:
@@ -413,7 +414,7 @@ public:
 
     std::string const HandleRemoteCommand(std::string const command);
     void HandleCommand(uint32 type, std::string const text, Player* fromPlayer);
-    void QueueChatResponse(const ChatQueuedReply reply);
+    void QueueChatResponse(const ChatQueuedReply reply, uint32 senderAccount = 0, bool randomAccount = false);
     void HandleBotOutgoingPacket(WorldPacket const& packet);
     void HandleMasterIncomingPacket(WorldPacket const& packet);
     void HandleMasterOutgoingPacket(WorldPacket const& packet);
@@ -439,6 +440,7 @@ public:
     void ResetStrategies(bool load = false);
     void ReInitCurrentEngine();
     void Reset(bool full = false);
+    bool TryRespondToLfgProposal(uint32 id, bool pending);
     void LeaveOrDisbandGroup();
     static bool IsTank(Player* player, bool bySpec = false);
     static bool IsHeal(Player* player, bool bySpec = false);
@@ -645,6 +647,10 @@ public:
     void AddTimedEvent(std::function<void()> callback, uint32 delayMs);
 
 private:
+    // Proposal IDs increase for the realm lifetime; keep this across AI/strategy resets.
+    uint32 lastLfgProposalId = 0;
+    bool lastLfgProposalAnswered = false;
+    BygdokChatDiagnostics::Tracker chatDiagnostics;
     static void _fillGearScoreData(Player* player, Item* item, std::vector<uint32>* gearScore, uint32& twoHandScore,
                                    bool mixed = false);
     bool IsTellAllowed(PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);

@@ -1,0 +1,226 @@
+diff --git a/src/server/game/Handlers/GroupHandler.cpp b/src/server/game/Handlers/GroupHandler.cpp
+index b2f2f9173..7edcc9c20 100644
+--- a/src/server/game/Handlers/GroupHandler.cpp
++++ b/src/server/game/Handlers/GroupHandler.cpp
+@@ -31,6 +31,7 @@
+ #include "ScriptMgr.h"
+ #include "SocialMgr.h"
+ #include "SpellAuras.h"
++#include "StallDiagnostics.h"
+ #include "Util.h"
+ #include "Vehicle.h"
+ #include "World.h"
+@@ -63,40 +64,59 @@ void WorldSession::SendPartyResult(PartyOperation operation, std::string const&
+ 
+ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+ {
++    auto trace = [this](char const* stage, std::string const& target)
++    {
++        if (BygdokDiagnostics::Enabled())
++            LOG_INFO("server", "BYGDOK_INVITE stage={} account={} target={}", stage, GetAccountId(), target);
++    };
++    trace("handler-start", "");
++    BygdokDiagnostics::Scope diagnostic("group-invite-request", BygdokDiagnostics::Enabled() ?
++        "account=" + std::to_string(GetAccountId()) : "");
+     std::string membername;
+     recvData >> membername;
+     recvData.read_skip<uint32>();
++    trace("request", membername);
+ 
+     // attempt add selected player
+ 
+     // cheating
+     if (!normalizePlayerName(membername))
+     {
++        trace("invalid-name", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_BAD_PLAYER_NAME_S);
+         return;
+     }
+ 
+     Player* invitingPlayer = GetPlayer();
+     Player* invitedPlayer = ObjectAccessor::FindPlayerByName(membername, false);
++    if (BygdokDiagnostics::Enabled())
++        LOG_INFO("server", "BYGDOK_INVITE stage=target-lookup account={} target={} found={}",
++            GetAccountId(), membername, invitedPlayer != nullptr);
+ 
+     // no player or cheat self-invite
+     if (!invitedPlayer || invitedPlayer == invitingPlayer)
+     {
++        trace(invitedPlayer ? "self-invite" : "target-not-found", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_BAD_PLAYER_NAME_S);
+         return;
+     }
+ 
+     if (!sScriptMgr->OnPlayerCanGroupInvite(invitingPlayer, membername))
++    {
++        trace("group-invite-script-veto", membername);
+         return;
++    }
+ 
+     if (sWorld->getBoolConfig(CONFIG_TRIAL_RESTRICTION_PARTY) && IsTrialAccount())
+     {
++        trace("trial-restricted", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_INVITE_RESTRICTED);
+         return;
+     }
+ 
+     if (invitingPlayer->IsSpectator() || invitedPlayer->IsSpectator())
+     {
++        trace("spectator-restricted", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_INVITE_RESTRICTED);
+         return;
+     }
+@@ -104,6 +124,7 @@ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+     // restrict invite to GMs
+     if (!sWorld->getBoolConfig(CONFIG_ALLOW_GM_GROUP) && !invitingPlayer->IsGameMaster() && invitedPlayer->IsGameMaster())
+     {
++        trace("gm-group-restricted", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_BAD_PLAYER_NAME_S);
+         return;
+     }
+@@ -111,6 +132,7 @@ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+     // target has opted out of receiving group invites
+     if (!invitedPlayer->IsAcceptGroupInvites())
+     {
++        trace("target-invites-disabled", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_BAD_PLAYER_NAME_S);
+         return;
+     }
+@@ -118,23 +140,27 @@ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+     // can't group with
+     if (!invitingPlayer->IsGameMaster() && !sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP) && invitingPlayer->GetTeamId() != invitedPlayer->GetTeamId())
+     {
++        trace("wrong-faction", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_PLAYER_WRONG_FACTION);
+         return;
+     }
+     if (invitingPlayer->GetInstanceId() != 0 && invitedPlayer->GetInstanceId() != 0 && invitingPlayer->GetInstanceId() != invitedPlayer->GetInstanceId() && invitingPlayer->GetMapId() == invitedPlayer->GetMapId())
+     {
++        trace("different-instance", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_TARGET_NOT_IN_INSTANCE_S);
+         return;
+     }
+ 
+     if (invitedPlayer->GetSocial()->HasIgnore(invitingPlayer->GetGUID()))
+     {
++        trace("target-ignores-inviter", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_IGNORING_YOU_S);
+         return;
+     }
+ 
+     if (!invitedPlayer->GetSocial()->HasFriend(invitingPlayer->GetGUID()) && invitingPlayer->GetLevel() < sWorld->getIntConfig(CONFIG_PARTY_LEVEL_REQ))
+     {
++        trace("inviter-level-restricted", membername);
+         SendPartyResult(PARTY_OP_INVITE, invitedPlayer->GetName(), ERR_INVITE_RESTRICTED);
+         return;
+     }
+@@ -145,6 +171,7 @@ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+     // refuses to add the invitee because they are already in a BF group.
+     if (Group* invitingGroup = invitingPlayer->GetGroup(); invitingGroup && invitingGroup->isBFGroup())
+     {
++        trace("battlefield-group-restricted", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_NOT_LEADER);
+         return;
+     }
+@@ -161,6 +188,7 @@ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+     // player already in another group or invited
+     if (group2 || invitedPlayer->GetGroupInvite())
+     {
++        trace(group2 ? "target-already-grouped" : "target-pending-invite", membername);
+         SendPartyResult(PARTY_OP_INVITE, membername, ERR_ALREADY_IN_GROUP_S);
+ 
+         if (group2)
+@@ -183,12 +211,14 @@ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+         // not have permissions for invite
+         if (!group->IsLeader(invitingPlayer->GetGUID()) && !group->IsAssistant(invitingPlayer->GetGUID()))
+         {
++            trace("inviter-not-leader", membername);
+             SendPartyResult(PARTY_OP_INVITE, "", ERR_NOT_LEADER);
+             return;
+         }
+         // not have place
+         if (group->IsFull())
+         {
++            trace("group-full", membername);
+             SendPartyResult(PARTY_OP_INVITE, "", ERR_GROUP_FULL);
+             return;
+         }
+@@ -207,11 +237,13 @@ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+         // new group: if can't add then delete
+         if (!group->AddLeaderInvite(invitingPlayer))
+         {
++            trace("add-leader-invite-failed", membername);
+             delete group;
+             return;
+         }
+         if (!group->AddInvite(invitedPlayer))
+         {
++            trace("new-group-add-invite-failed", membername);
+             delete group;
+             return;
+         }
+@@ -221,6 +253,7 @@ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+         // already existed group: if can't add then just leave
+         if (!group->AddInvite(invitedPlayer))
+         {
++            trace("existing-group-add-invite-failed", membername);
+             return;
+         }
+     }
+@@ -232,9 +265,12 @@ void WorldSession::HandleGroupInviteOpcode(WorldPacket& recvData)
+     data << uint32(0);                                      // unk
+     data << uint8(0);                                       // count
+     data << uint32(0);                                      // unk
++    trace("send-start", membername);
+     invitedPlayer->SendDirectMessage(&data);
++    trace("send-complete", membername);
+ 
+     SendPartyResult(PARTY_OP_INVITE, membername, ERR_PARTY_RESULT_OK);
++    trace("request-complete", membername);
+ }
+ 
+ void WorldSession::HandleGroupAcceptOpcode(WorldPacket& recvData)
+diff --git a/src/server/game/Server/WorldSession.cpp b/src/server/game/Server/WorldSession.cpp
+index 5bb2191f1..d56f7f8a6 100644
+--- a/src/server/game/Server/WorldSession.cpp
++++ b/src/server/game/Server/WorldSession.cpp
+@@ -48,6 +48,7 @@
+ #include "QueryHolder.h"
+ #include "ScriptMgr.h"
+ #include "SocialMgr.h"
++#include "StallDiagnostics.h"
+ #include "Transport.h"
+ #include "Tokenize.h"
+ #include "Vehicle.h"
+@@ -360,6 +361,9 @@ void WorldSession::SendPacket(WorldPacket const* packet)
+ /// Add an incoming packet to the queue
+ void WorldSession::QueuePacket(WorldPacket* new_packet)
+ {
++    // QueuePacket runs on the socket thread; do not read mutable player state here.
++    if (new_packet->GetOpcode() == CMSG_GROUP_INVITE && BygdokDiagnostics::Enabled())
++        LOG_INFO("server", "BYGDOK_INVITE stage=received account={} bytes={}", GetAccountId(), new_packet->size());
+     _recvQueue.add(new_packet);
+ }
+ 
+@@ -421,6 +425,9 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
+         LOG_DEBUG("network", "message id {} ({}) under READ", opcode, opHandle->Name);
+ 
+         WorldSession::DosProtection::Policy const evaluationPolicy = AntiDOS.EvaluateOpcode(*packet, currentTime);
++        if (opcode == CMSG_GROUP_INVITE && BygdokDiagnostics::Enabled())
++            LOG_INFO("server", "BYGDOK_INVITE stage=session-processing account={} policy={} status={}",
++                GetAccountId(), static_cast<uint32>(evaluationPolicy), static_cast<uint32>(opHandle->Status));
+         switch (evaluationPolicy)
+         {
+             case WorldSession::DosProtection::Policy::Kick:
+@@ -460,7 +467,11 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
+                     else if (_player->IsInWorld())
+                     {
+                         if (!sScriptMgr->CanPacketReceive(this, *packet))
++                        {
++                            if (opcode == CMSG_GROUP_INVITE && BygdokDiagnostics::Enabled())
++                                LOG_INFO("server", "BYGDOK_INVITE stage=packet-script-veto account={}", GetAccountId());
+                             break;
++                        }
+ 
+                         opHandle->Call(this, *packet);
+                         LogUnprocessedTail(packet);

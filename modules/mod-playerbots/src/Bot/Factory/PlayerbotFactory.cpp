@@ -1087,7 +1087,7 @@ void PlayerbotFactory::Randomize(bool incremental)
         pmo->finish();
 }
 
-void PlayerbotFactory::Refresh()
+void PlayerbotFactory::Refresh(bool refreshTalents)
 {
     // Prepare();
     // if (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
@@ -1111,8 +1111,8 @@ void PlayerbotFactory::Refresh()
     InitSpecialSpells();
     InitMounts();
     InitKeyring();
-    if (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
-        bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel)
+    if (refreshTalents && (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
+        bot->GetLevel() < sPlayerbotAIConfig.EquipAndSpecPersistenceLevel))
     {
         InitTalentsTree(true, true, true);
     }
@@ -4613,9 +4613,9 @@ void PlayerbotFactory::InitGlyphs(bool increment)
 
     uint32 level = bot->GetLevel();
     uint32 maxSlot = 0;
+    if (level >= 10)
+        maxSlot = 1;
     if (level >= 15)
-        maxSlot = 2;
-    if (level >= 30)
         maxSlot = 3;
     if (level >= 50)
         maxSlot = 4;
@@ -4817,6 +4817,9 @@ void PlayerbotFactory::InitGlyphs(bool increment)
     }
 
     std::unordered_set<uint32> chosen;
+    for (uint32 slotIndex = 0; slotIndex < MAX_GLYPH_SLOT_INDEX; ++slotIndex)
+        if (uint32 glyph = bot->GetGlyph(slotIndex))
+            chosen.insert(glyph);
     for (uint32 slotIndex = 0; slotIndex < maxSlot; ++slotIndex)
     {
         uint8 realSlot = glyphOrder[slotIndex];
@@ -4858,7 +4861,7 @@ void PlayerbotFactory::InitGlyphs(bool increment)
                     glyph = entry->Effects[effect].MiscValue;
                 }
             }
-            if (!glyph)
+            if (!glyph || chosen.count(glyph))
             {
                 continue;
             }

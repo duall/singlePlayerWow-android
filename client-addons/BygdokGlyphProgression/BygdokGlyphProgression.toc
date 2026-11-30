@@ -1,0 +1,4 @@
+## Interface: 30300
+## Title: Bygdok Glyph Progression
+## Notes: Enables the glyph interface at level 10 on Bygdok Eternal.
+BygdokGlyphProgression.lua

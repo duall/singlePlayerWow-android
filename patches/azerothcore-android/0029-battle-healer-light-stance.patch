@@ -1,0 +1,27 @@
+diff --git a/src/server/game/Entities/Unit/Unit.cpp b/src/server/game/Entities/Unit/Unit.cpp
+--- a/src/server/game/Entities/Unit/Unit.cpp
++++ b/src/server/game/Entities/Unit/Unit.cpp
+@@ -2361,6 +2361,12 @@ void Unit::CalcAbsorbResist(DamageInfo& dmgInfo, bool Splited, uint8 casterLevel)
+     if (!victim || !victim->IsAlive() || !damage)
+         return;
+ 
++    if (!Splited && attacker && attacker->HasBattleHealerArtOfWar())
++    {
++        dmgInfo.ReduceDamage(damage - damage / 2);
++        damage = dmgInfo.GetDamage();
++    }
++
+     if (victim->IsPlayer() && victim->HasAura(900005) &&
+         (victim->HasAura(20154) || victim->HasAura(21084)))
+     {
+@@ -2716,5 +2722,10 @@ void Unit::CalcHealAbsorb(HealInfo& healInfo)
+ {
++    Unit* healer = healInfo.GetHealer();
++    if (healer && healer->HasBattleHealerArtOfWar())
++        healInfo.SetHeal(uint32(std::min<uint64>(uint64(healInfo.GetHeal()) * 3 / 2,
++            std::numeric_limits<int32>::max())));
++
+     if (!healInfo.GetHeal())
+         return;
+ 
+     int32 const healing = static_cast<int32>(healInfo.GetHeal());

@@ -1,0 +1,26 @@
+diff --git a/src/server/game/Spells/Spell.h b/src/server/game/Spells/Spell.h
+--- a/src/server/game/Spells/Spell.h
++++ b/src/server/game/Spells/Spell.h
+@@ -469,5 +469,6 @@
+     void TakeReagents();
+     void TakeCastItem();
+ 
+-    SpellCastResult CheckCast(bool strict, uint32* param1 = nullptr, uint32* param2 = nullptr);
++    SpellCastResult CheckCast(bool strict, uint32* param1 = nullptr, uint32* param2 = nullptr,
++        bool ignoreGlobalCooldown = false);
+     SpellCastResult CheckPetCast(Unit* target);
+diff --git a/src/server/game/Spells/Spell.cpp b/src/server/game/Spells/Spell.cpp
+--- a/src/server/game/Spells/Spell.cpp
++++ b/src/server/game/Spells/Spell.cpp
+@@ -5877,4 +5877,5 @@
+ }
+ 
+-SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*param2*/)
++SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*param2*/,
++    bool ignoreGlobalCooldown)
+ {
+@@ -5929,3 +5929,3 @@
+     // Check global cooldown
+-    if (strict && !HasTriggeredCastFlag(TRIGGERED_IGNORE_GCD) && HasGlobalCooldown())
++    if (strict && !ignoreGlobalCooldown && !HasTriggeredCastFlag(TRIGGERED_IGNORE_GCD) && HasGlobalCooldown())
+          return SPELL_FAILED_NOT_READY;

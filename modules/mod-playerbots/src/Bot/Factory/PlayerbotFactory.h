@@ -61,7 +61,7 @@ public:
 
     static ObjectGuid GetRandomBot();
     static void Init();
-    void Refresh();
+    void Refresh(bool refreshTalents = true);
     void Randomize(bool incremental);
     static std::list<uint32> classQuestIds;
     void ClearEverything();

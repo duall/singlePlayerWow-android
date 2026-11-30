@@ -1,0 +1,26 @@
+diff --git a/src/server/game/Spells/Spell.h b/src/server/game/Spells/Spell.h
+--- a/src/server/game/Spells/Spell.h
++++ b/src/server/game/Spells/Spell.h
+@@ -468,2 +468,4 @@
++    SpellCastResult CheckCast(bool strict, uint32* param1, uint32* param2,
++        bool ignoreGlobalCooldown, bool ignoreSpellCooldown);
+     void TakeReagents();
+     void TakeCastItem();
+diff --git a/src/server/game/Spells/Spell.cpp b/src/server/game/Spells/Spell.cpp
+--- a/src/server/game/Spells/Spell.cpp
++++ b/src/server/game/Spells/Spell.cpp
+@@ -5880,3 +5880,9 @@
+     bool ignoreGlobalCooldown)
+ {
++    return CheckCast(strict, nullptr, nullptr, ignoreGlobalCooldown, false);
++}
++
++SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*param2*/,
++    bool ignoreGlobalCooldown, bool ignoreSpellCooldown)
++{
+     Unit* unitCaster = m_caster->ToUnit();
+@@ -5908,3 +5914,3 @@
+-            if (!HasTriggeredCastFlag(TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD) && unitCaster->ToPlayer()->HasSpellCooldown(m_spellInfo->Id))
++            if (!ignoreSpellCooldown && !HasTriggeredCastFlag(TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD) && unitCaster->ToPlayer()->HasSpellCooldown(m_spellInfo->Id))
+             {
+                 if (m_triggeredByAuraSpell)

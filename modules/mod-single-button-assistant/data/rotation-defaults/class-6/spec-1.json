@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "classId": 6,
+  "specialisationIndex": 1,
+  "profiles": [
+    {
+      "id": "starter-class-6-spec-1",
+      "name": "Frost Death Knight starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "obliterate-1-single",
+            "spellId": 49020,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "frost-strike-2-single",
+            "spellId": 49143,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "howling-blast-3-single",
+            "spellId": 49184,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "icy-touch-4-single",
+            "spellId": 45477,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "blood-strike-5-single",
+            "spellId": 45902,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "howling-blast-1-cleave",
+            "spellId": 49184,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "death-and-decay-2-cleave",
+            "spellId": 43265,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "blood-strike-3-cleave",
+            "spellId": 45902,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "howling-blast-1-aoe",
+            "spellId": 49184,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "death-and-decay-2-aoe",
+            "spellId": 43265,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "blood-strike-3-aoe",
+            "spellId": 45902,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "classId": 2,
+  "specialisationIndex": 2,
+  "profiles": [
+    {
+      "id": "standard-retribution",
+      "name": "Standard Retribution",
+      "description": "Migrated default priority for the Retribution talent tree.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "hammer-of-wrath",
+            "spellId": 24275,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget",
+            "conditions": {
+              "operator": "AND",
+              "rules": [
+                {
+                  "type": "healthPercent",
+                  "subject": "currentTarget",
+                  "operator": "<=",
+                  "value": 20
+                }
+              ]
+            }
+          },
+          {
+            "id": "divine-storm",
+            "spellId": 53385,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "crusader-strike",
+            "spellId": 35395,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "judgement-of-wisdom",
+            "spellId": 53408,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "exorcism-art-of-war",
+            "spellId": 879,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget",
+            "conditions": {
+              "operator": "AND",
+              "rules": [
+                {
+                  "type": "auraPresent",
+                  "subject": "self",
+                  "spellId": 59578
+                }
+              ]
+            }
+          },
+          {
+            "id": "consecration",
+            "spellId": 26573,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "self"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "divine-storm-cleave",
+            "spellId": 53385,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "crusader-strike-cleave",
+            "spellId": 35395,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "judgement-of-wisdom-cleave",
+            "spellId": 53408,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "divine-storm-aoe",
+            "spellId": 53385,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "consecration-aoe",
+            "spellId": 26573,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "self"
+          },
+          {
+            "id": "holy-wrath-aoe",
+            "spellId": 2812,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "self"
+          }
+        ]
+      }
+    }
+  ]
+}

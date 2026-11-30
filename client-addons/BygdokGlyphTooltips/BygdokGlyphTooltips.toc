@@ -1,0 +1,4 @@
+## Interface: 30300
+## Title: Bygdok Glyph Tooltips
+## Notes: Displays glyph-modified Paladin Seals, mana costs and remaining Divine Protector absorption.
+BygdokGlyphTooltips.lua

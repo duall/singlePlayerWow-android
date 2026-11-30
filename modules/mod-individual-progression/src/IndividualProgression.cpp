@@ -18,6 +18,17 @@ bool IndividualProgression::hasPassedProgression(Player* player, ProgressionStat
     return player->GetPlayerSetting("mod-individual-progression", SETTING_PROGRESSION_STATE).value >= state;
 }
 
+bool IndividualProgression::isExcludedFromProgression(Player* player) const
+{
+    if (!excludeAccounts)
+        return false;
+
+    std::string accountName;
+    bool accountNameFound = AccountMgr::GetName(player->GetSession()->GetAccountId(), accountName);
+    std::regex excludedAccounts(excludedAccountsRegex);
+    return accountNameFound && std::regex_match(accountName, excludedAccounts);
+}
+
 bool IndividualProgression::isBeforeProgression(Player* player, ProgressionState state)
 {
     return player->GetPlayerSetting("mod-individual-progression", SETTING_PROGRESSION_STATE).value < state;

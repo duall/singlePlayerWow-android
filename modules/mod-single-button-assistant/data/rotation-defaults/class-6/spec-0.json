@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "classId": 6,
+  "specialisationIndex": 0,
+  "profiles": [
+    {
+      "id": "starter-class-6-spec-0",
+      "name": "Blood Death Knight starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "heart-strike-1-single",
+            "spellId": 55050,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "blood-strike-2-single",
+            "spellId": 45902,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "death-strike-3-single",
+            "spellId": 49924,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "death-coil-4-single",
+            "spellId": 49892,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "heart-strike-1-cleave",
+            "spellId": 55050,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "blood-strike-2-cleave",
+            "spellId": 45902,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "death-and-decay-3-cleave",
+            "spellId": 43265,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "heart-strike-1-aoe",
+            "spellId": 55050,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "blood-strike-2-aoe",
+            "spellId": 45902,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "death-and-decay-3-aoe",
+            "spellId": 43265,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

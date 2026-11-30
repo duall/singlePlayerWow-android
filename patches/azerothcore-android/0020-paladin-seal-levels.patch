@@ -1,0 +1,20 @@
+diff --git a/src/server/game/Spells/SpellInfo.cpp b/src/server/game/Spells/SpellInfo.cpp
+--- a/src/server/game/Spells/SpellInfo.cpp
++++ b/src/server/game/Spells/SpellInfo.cpp
+@@ -830,6 +830,16 @@ SpellInfo::SpellInfo(SpellEntry const* spellEntry)
+     MaxLevel = spellEntry->MaxLevel;
+     BaseLevel = spellEntry->BaseLevel;
+     SpellLevel = spellEntry->SpellLevel;
++    if (Id == 20165)
++    {
++        BaseLevel = 10;
++        SpellLevel = 10;
++    }
++    else if (Id == 20166)
++    {
++        BaseLevel = 14;
++        SpellLevel = 14;
++    }
+     DurationEntry = spellEntry->DurationIndex ? sSpellDurationStore.LookupEntry(spellEntry->DurationIndex) : nullptr;
+     PowerType = spellEntry->PowerType;
+     ManaCost = spellEntry->ManaCost;

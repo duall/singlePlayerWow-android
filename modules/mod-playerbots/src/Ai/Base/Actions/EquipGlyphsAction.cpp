@@ -73,6 +73,7 @@ bool EquipGlyphsAction::CollectGlyphs(std::vector<uint32> const& itemIds,
                                       std::vector<GlyphInfo const*>& out) const
 {
     std::unordered_set<uint32> seen;
+    std::unordered_set<uint32> seenGlyphs;
 
     for (uint32 itemId : itemIds)
     {
@@ -81,6 +82,8 @@ bool EquipGlyphsAction::CollectGlyphs(std::vector<uint32> const& itemIds,
 
         auto const* info = GetGlyphInfo(itemId);
         if (!info)                                        // no good glyph
+            return false;
+        if (!seenGlyphs.insert(info->prop->Id).second)
             return false;
 
         // check class by AllowableClass
@@ -119,7 +122,7 @@ bool EquipGlyphsAction::Execute(Event event)
 
         for (uint8 i = 0; i < MAX_GLYPH_SLOT_INDEX; ++i)
         {
-            if (used[i]) continue;
+            if (used[i] || !(bot->GetUInt32Value(PLAYER_GLYPHS_ENABLED) & (1u << i))) continue;
 
             uint32 slotId   = bot->GetGlyphSlot(i);
             auto const* gs  = sGlyphSlotStore.LookupEntry(slotId);

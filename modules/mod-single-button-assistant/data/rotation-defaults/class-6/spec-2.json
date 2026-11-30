@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "classId": 6,
+  "specialisationIndex": 2,
+  "profiles": [
+    {
+      "id": "starter-class-6-spec-2",
+      "name": "Unholy Death Knight starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "scourge-strike-1-single",
+            "spellId": 55090,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "death-coil-2-single",
+            "spellId": 49892,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "plague-strike-3-single",
+            "spellId": 45462,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "icy-touch-4-single",
+            "spellId": 45477,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "death-and-decay-5-single",
+            "spellId": 43265,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "death-and-decay-1-cleave",
+            "spellId": 43265,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "scourge-strike-2-cleave",
+            "spellId": 55090,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "death-coil-3-cleave",
+            "spellId": 49892,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "death-and-decay-1-aoe",
+            "spellId": 43265,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "scourge-strike-2-aoe",
+            "spellId": 55090,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "death-coil-3-aoe",
+            "spellId": 49892,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

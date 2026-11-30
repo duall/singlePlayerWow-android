@@ -30,6 +30,7 @@
 #include "Playerbots.h"
 #include "RandomPlayerbotMgr.h"
 #include "SharedDefines.h"
+#include "StallDiagnostics.h"
 #include "WorldSession.h"
 #include "WorldSessionMgr.h"
 #include <algorithm>
@@ -285,9 +286,13 @@ void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder con
 
 void PlayerbotHolder::UpdateSessions()
 {
+    BygdokDiagnostics::Scope diagnostic("bot-holder-sessions");
     for (PlayerBotMap::const_iterator itr = GetPlayerBotsBegin(); itr != GetPlayerBotsEnd(); ++itr)
     {
         Player* const bot = itr->second;
+        BygdokDiagnostics::Scope botDiagnostic("bot-holder-session", BygdokDiagnostics::Enabled() ?
+            "bot=" + bot->GetName() + " guid=" + bot->GetGUID().ToString() +
+            " teleporting=" + std::to_string(bot->IsBeingTeleported()) : "");
         // Nothing else drives a headless session's async query, transaction and holder callbacks
         bot->GetSession()->ProcessQueryCallbacks();
         if (bot->IsBeingTeleported())

@@ -62,6 +62,12 @@
       "commit": "ad2e8e4536275126d55732255e02ac5fd8533b64"
     },
     {
+      "name": "mod-lfg-expansion",
+      "upstream": "https://github.com/MekBits/mod-lfg-expansion",
+      "commit": "0ae40ad5cc3d8da9c41befc5e4531fe6b70c8c7a",
+      "origin": "Locally adapted for Bygdok's pinned Individual Progression module"
+    },
+    {
       "name": "mod-guild-mate",
       "origin": "Bygdok Eternal; maintained in this repository"
     },
@@ -78,6 +84,10 @@
     },
     {
       "name": "mod-single-button-assistant",
+      "origin": "Bygdok Eternal; maintained in this repository"
+    },
+    {
+      "name": "mod-bygdok-glyphs",
       "origin": "Bygdok Eternal; maintained in this repository"
     }
   ]

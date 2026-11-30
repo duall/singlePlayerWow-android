@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "classId": 2,
+  "specialisationIndex": 1,
+  "profiles": [
+    {
+      "id": "starter-class-2-spec-1",
+      "name": "Protection Paladin starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "avenger-s-shield-1-single",
+            "spellId": 31935,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "hammer-of-the-righteous-2-single",
+            "spellId": 53595,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shield-of-righteousness-3-single",
+            "spellId": 53600,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "judgement-4-single",
+            "spellId": 20271,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "consecration-5-single",
+            "spellId": 26573,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "avenger-s-shield-1-cleave",
+            "spellId": 31935,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "hammer-of-the-righteous-2-cleave",
+            "spellId": 53595,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "consecration-3-cleave",
+            "spellId": 26573,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "holy-wrath-4-cleave",
+            "spellId": 2812,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "avenger-s-shield-1-aoe",
+            "spellId": 31935,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "hammer-of-the-righteous-2-aoe",
+            "spellId": 53595,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "consecration-3-aoe",
+            "spellId": 26573,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "holy-wrath-4-aoe",
+            "spellId": 2812,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

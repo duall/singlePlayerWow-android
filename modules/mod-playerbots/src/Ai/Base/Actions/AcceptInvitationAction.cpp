@@ -11,19 +11,35 @@
 #include "PlayerbotSecurity.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "StallDiagnostics.h"
 #include "WorldPacket.h"
 
 bool AcceptInvitationAction::Execute(Event /*event*/)
 {
+    auto trace = [this](char const* stage)
+    {
+        if (BygdokDiagnostics::Enabled())
+            LOG_INFO("server", "BYGDOK_INVITE stage={} bot={} guid={}", stage, bot->GetName(), bot->GetGUID().ToString());
+    };
+    BygdokDiagnostics::Scope diagnostic("bot-accept-invitation", BygdokDiagnostics::Enabled() ?
+        "bot=" + bot->GetName() + " guid=" + bot->GetGUID().ToString() : "");
+    trace("action-start");
     Group* grp = bot->GetGroupInvite();
     if (!grp)
+    {
+        trace("no-pending-invite");
         return false;
+    }
     Player* inviter = ObjectAccessor::FindPlayer(grp->GetLeaderGUID());
     if (!inviter)
+    {
+        trace("inviter-not-found");
         return false;
+    }
 
     if (!botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, inviter))
     {
+        trace("security-denied");
         WorldPacket data(SMSG_GROUP_DECLINE, 10);
         data << bot->GetName();
         inviter->SendDirectMessage(&data);
@@ -37,10 +53,15 @@ bool AcceptInvitationAction::Execute(Event /*event*/)
     WorldPacket p;
     uint32 roles_mask = 0;
     p << roles_mask;
+    trace("core-accept-start");
     bot->GetSession()->HandleGroupAcceptOpcode(p);
 
     if (!bot->GetGroup() || !bot->GetGroup()->IsMember(inviter->GetGUID()))
+    {
+        trace("core-accept-failed");
         return false;
+    }
+    trace("accepted");
 
     if (sRandomPlayerbotMgr.IsRandomBot(bot))
         botAI->SetMaster(inviter);
@@ -57,5 +78,6 @@ bool AcceptInvitationAction::Execute(Event /*event*/)
     {
         Teleport(inviter, bot, true);
     }
+    trace("action-complete");
     return true;
 }

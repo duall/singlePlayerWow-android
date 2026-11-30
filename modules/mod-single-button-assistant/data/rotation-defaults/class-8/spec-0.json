@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "classId": 8,
+  "specialisationIndex": 0,
+  "profiles": [
+    {
+      "id": "starter-class-8-spec-0",
+      "name": "Arcane Mage starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "arcane-blast-1-single",
+            "spellId": 30451,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "arcane-barrage-2-single",
+            "spellId": 44780,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "arcane-missiles-3-single",
+            "spellId": 5143,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "arcane-missiles-1-cleave",
+            "spellId": 5143,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "arcane-blast-2-cleave",
+            "spellId": 30451,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "arcane-missiles-1-aoe",
+            "spellId": 5143,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "arcane-blast-2-aoe",
+            "spellId": 30451,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

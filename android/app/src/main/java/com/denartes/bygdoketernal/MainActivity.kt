@@ -10,12 +10,14 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,14 +31,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -62,10 +75,14 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.denartes.bygdoketernal.realm.ComponentStatus
 import com.denartes.bygdoketernal.realm.RealmAccount
 import com.denartes.bygdoketernal.realm.RealmForegroundService
@@ -83,6 +100,8 @@ private val RealmSurface = Color(0xFF0D151B)
 private val RealmSurfaceRaised = Color(0xFF111D25)
 private val RealmOutline = Color(0xFF1C2B34)
 private val RealmMuted = Color(0xFF91A5B3)
+private val ParchmentInk = Color(0xFF39200F)
+private val LeatherText = Color(0xFFEAD5B0)
 
 class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
@@ -103,6 +122,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
         requestNotificationPermissionIfNeeded()
         val networkSettingsStore = RealmNetworkSettingsStore(this)
         val savedNetworkSettings = networkSettingsStore.load()
@@ -398,6 +422,7 @@ private fun DashboardScreen(
     val botAccountState by RealmRuntime.botAccounts.collectAsState()
     var selectedTab by rememberSaveable { mutableStateOf(0) }
     var unsavedMods by rememberSaveable { mutableStateOf(false) }
+    var rotationEditorVisible by rememberSaveable { mutableStateOf(false) }
     val tabState = rememberSaveableStateHolder()
 
     LaunchedEffect(state.database) {
@@ -407,10 +432,45 @@ private fun DashboardScreen(
         if (state.worldserver == ComponentStatus.RUNNING) onRefreshAccounts()
     }
 
+    var configPage by rememberSaveable { mutableStateOf("") }
+    var pendingTab by remember { mutableStateOf<Int?>(null) }
+
     fun selectTab(index: Int) {
+        if (selectedTab == 2 && index != 2 && unsavedMods) {
+            pendingTab = index
+            return
+        }
         selectedTab = index
-        if (index == 1 && state.worldserver == ComponentStatus.RUNNING) onRefreshAccounts()
-        if (index == 2 && state.database == ComponentStatus.RUNNING) onLoadNetworkSettings()
+        if (index == 3) configPage = ""
+    }
+
+    pendingTab?.let { destination ->
+        AlertDialog(
+            onDismissRequest = { pendingTab = null },
+            title = { Text("Unsaved changes") },
+            text = { Text("Save your changes in Mods before leaving, or discard the current draft.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    tabState.removeState("mods")
+                    unsavedMods = false
+                    pendingTab = null
+                    selectedTab = destination
+                    rotationEditorVisible = false
+                    if (destination == 3) configPage = ""
+                }) { Text("Discard and leave") }
+            },
+            dismissButton = { TextButton(onClick = { pendingTab = null }) { Text("Stay and save") } }
+        )
+    }
+
+    fun openConfigPage(page: String) {
+        configPage = page
+        if (page == "accounts" && state.worldserver == ComponentStatus.RUNNING) onRefreshAccounts()
+        if (page == "network" && state.database == ComponentStatus.RUNNING) onLoadNetworkSettings()
+    }
+
+    androidx.activity.compose.BackHandler(enabled = selectedTab == 3 && configPage.isNotEmpty()) {
+        configPage = ""
     }
 
     Column(
@@ -418,110 +478,168 @@ private fun DashboardScreen(
             .fillMaxSize()
             .background(RealmBackground)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(R.drawable.bg_topbar),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.matchParentSize()
+            )
+            Row(
                 modifier = Modifier
-                    .width(48.dp)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(RealmGold.copy(alpha = 0.14f))
-                    .border(1.dp, RealmGold.copy(alpha = 0.4f), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("B", color = RealmGold, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                Text("BYGDOK", color = RealmGold, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("AzerothCore · 3.3.5a", color = RealmMuted, style = MaterialTheme.typography.bodySmall)
-            }
-            TextButton(onClick = { selectTab(2) }) {
-                Text("⚙", color = RealmMuted, style = MaterialTheme.typography.headlineSmall)
+                Box(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(RealmGold.copy(alpha = 0.14f))
+                        .border(1.dp, RealmGold.copy(alpha = 0.4f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("B", color = RealmGold, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
+                Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("BYGDOK", color = RealmGold, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+                TextButton(
+                    onClick = { selectTab(3) },
+                    modifier = Modifier.semantics { contentDescription = "Config" }
+                ) {
+                    Text("⚙", modifier = Modifier.clearAndSetSemantics {}, color = LeatherText,
+                        style = MaterialTheme.typography.headlineSmall)
+                }
             }
         }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Image(
+                painter = painterResource(R.drawable.bg_content),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.matchParentSize()
+            )
+            val panelModifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(RealmBackground.copy(alpha = 0.96f))
+                .padding(horizontal = 12.dp, vertical = 10.dp)
             when (selectedTab) {
-                1 -> AccountsPanel(
-                    accounts = accounts,
-                    enabled = state.worldserver == ComponentStatus.RUNNING,
-                    onRefresh = onRefreshAccounts,
-                    onCreate = onCreateAccount,
-                    onSetGmLevel = onSetAccountGmLevel,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-                2 -> NetworkPanel(
-                    settings = networkSettings,
-                    databaseRunning = state.database == ComponentStatus.RUNNING,
-                    onReload = onLoadNetworkSettings,
-                    onSave = { realmAddress, localAddress ->
-                        onSaveNetworkSettings(realmAddress, localAddress)
-                        if (state.database == ComponentStatus.RUNNING) {
-                            onApplyNetworkSettings(realmAddress, localAddress)
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-                3 -> ConsolePanel(
-                    logLines = logLines,
-                    enabled = state.worldserver == ComponentStatus.RUNNING,
-                    onSend = onConsoleCommand,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-                4 -> ImportRealmPanel(
-                    logLines = logLines,
-                    enabled = state.canBackup && !botAccountState.busy && !unsavedMods,
-                    onImport = onImportRealm,
-                    onExport = onExportRealm,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-                5 -> tabState.SaveableStateProvider("mods") {
-                    ModsScreen(
-                        editable = state.canEditMods,
-                        onEditingChanged = { unsavedMods = it },
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)
+                1 -> Column(panelModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ScreenBanner("CONSOLE")
+                    ConsolePanel(
+                        logLines = logLines,
+                        enabled = state.worldserver == ComponentStatus.RUNNING,
+                        databaseStatus = state.database,
+                        authStatus = state.authserver,
+                        worldStatus = state.worldserver,
+                        ollamaStatus = state.ollama,
+                        onSend = onConsoleCommand,
+                        modifier = Modifier.weight(1f)
                     )
+                }
+                2 -> Column(panelModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!rotationEditorVisible) ScreenBanner("MODS", "Changes apply on next server start.")
+                    tabState.SaveableStateProvider("mods") {
+                        ModsScreen(
+                            editable = state.canEditMods,
+                            onEditingChanged = { unsavedMods = it },
+                            onRotationEditorChanged = { rotationEditorVisible = it },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                3 -> Column(panelModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ScreenBanner(
+                        when (configPage) {
+                            "accounts" -> "ACCOUNTS"
+                            "network" -> "NETWORK"
+                            "backups" -> "BACKUPS"
+                            else -> "CONFIG"
+                        }
+                    )
+                    when (configPage) {
+                        "accounts" -> AccountsPanel(
+                            accounts = accounts,
+                            enabled = state.worldserver == ComponentStatus.RUNNING,
+                            onRefresh = onRefreshAccounts,
+                            onCreate = onCreateAccount,
+                            onSetGmLevel = onSetAccountGmLevel,
+                            modifier = Modifier.weight(1f)
+                        )
+                        "network" -> NetworkPanel(
+                            settings = networkSettings,
+                            databaseRunning = state.database == ComponentStatus.RUNNING,
+                            onReload = onLoadNetworkSettings,
+                            onSave = { realmAddress, localAddress ->
+                                onSaveNetworkSettings(realmAddress, localAddress)
+                                if (state.database == ComponentStatus.RUNNING) {
+                                    onApplyNetworkSettings(realmAddress, localAddress)
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        "backups" -> ImportRealmPanel(
+                            logLines = logLines,
+                            enabled = state.canBackup && !botAccountState.busy && !unsavedMods,
+                            onImport = onImportRealm,
+                            onExport = onExportRealm,
+                            modifier = Modifier.weight(1f)
+                        )
+                        else -> ConfigMenu(
+                            onOpen = { page ->
+                                if (page == "server" || page == "ai") selectTab(2) else openConfigPage(page)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
                 else -> OverviewPanel(
                     state = state,
-                    logLines = logLines,
                     managementBusy = botAccountState.busy,
-                    onStart = { if (!botAccountState.busy) { if (unsavedMods) selectTab(5) else onStart() } },
+                    onStart = { if (!botAccountState.busy) { if (unsavedMods) selectTab(2) else onStart() } },
                     onStop = { if (!botAccountState.busy) onStop() },
                     modifier = Modifier.fillMaxSize()
                 )
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(RealmSurface)
-                .border(width = 1.dp, color = RealmOutline)
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf("⌂" to "Home", "▤" to "Accounts", "◎" to "Network", ">_" to "Console", "⇧" to "Backup", "+" to "Mods")
-                .forEachIndexed { index, (icon, label) ->
-                    val selected = selectedTab == index
-                    TextButton(
-                        onClick = { selectTab(index) },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(icon, color = if (selected) RealmGold else RealmMuted, style = MaterialTheme.typography.titleLarge)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(R.drawable.bg_navbar),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.matchParentSize()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 2.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("⌂" to "Home", ">_" to "Console", "✦" to "Mods", "⚙" to "Config")
+                    .forEachIndexed { index, (icon, label) ->
+                        val selected = selectedTab == index
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .selectable(selected = selected, role = Role.Tab, onClick = { selectTab(index) })
+                                .padding(horizontal = 1.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
                             Text(
-                                label,
-                                color = if (selected) RealmGold else RealmMuted,
-                                style = MaterialTheme.typography.labelSmall,
-                                textAlign = TextAlign.Center
+                                icon,
+                                modifier = Modifier.clearAndSetSemantics {},
+                                color = if (selected) RealmGold else LeatherText,
+                                style = MaterialTheme.typography.titleLarge
                             )
+                            Text(label, color = if (selected) RealmGold else LeatherText,
+                                style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
                         }
                     }
-                }
+            }
         }
     }
 }
@@ -543,7 +661,6 @@ private fun NetworkPanel(
     }
 
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Network", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(
             value = realmAddress,
             onValueChange = { realmAddress = it },
@@ -582,166 +699,167 @@ private fun NetworkPanel(
 @Composable
 private fun OverviewPanel(
     state: com.denartes.bygdoketernal.realm.RealmState,
-    logLines: List<String>,
     managementBusy: Boolean,
     onStart: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val clipboardManager = LocalClipboardManager.current
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        val tierBorder = ImageBitmap.imageResource(R.drawable.border_tierart)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(222.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFF51251C), Color(0xFF201A20), Color(0xFF101A20))
-                    )
-                )
-                .border(1.dp, RealmOutline, RoundedCornerShape(16.dp)),
-            contentAlignment = Alignment.BottomStart
+                .height(with(LocalDensity.current) { 480.toDp() })
+                .artworkShadow(tierBorder)
         ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD070C10))))
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.Bottom
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(24.dp))
             ) {
-                Text("WORLD ARTWORK PLACEHOLDER", color = RealmGold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Text("Azeroth awaits", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("BYGDOK ETERNAL · SINGLE-PLAYER REALM", color = RealmMuted, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Card(
-                modifier = Modifier.weight(1f).heightIn(min = 100.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = RealmSurface)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("REALM", color = RealmMuted, style = MaterialTheme.typography.labelMedium)
-                    Text(if (state.isRunning) "Online" else "Offline", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(if (state.isRunning) "Server is running" else "Server is stopped", color = RealmMuted, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            Card(
-                modifier = Modifier.weight(1f).heightIn(min = 100.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = RealmSurface)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("CURRENT STATUS", color = RealmMuted, style = MaterialTheme.typography.labelMedium)
-                    Text(statusLabel(state.worldserver), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(if (state.isBusy) phaseLabel(state.phase) else "Worldserver", color = RealmMuted, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        Button(
-            onClick = if (state.isRunning) onStop else onStart,
-            enabled = !state.isBusy && !managementBusy,
-            modifier = Modifier.fillMaxWidth().height(58.dp),
-            colors = if (state.isRunning) {
-                ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            } else {
-                ButtonDefaults.buttonColors()
-            }
-        ) {
-            if (state.isBusy) {
-                CircularProgressIndicator(
-                    modifier = Modifier.height(20.dp),
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
-                    strokeWidth = 2.dp
+                Image(
+                    painter = painterResource(R.drawable.tier_00_molten_core),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(phaseLabel(state.phase))
-            } else {
-                Text(if (state.isRunning) "STOP SERVER" else "START SERVER", fontWeight = FontWeight.Bold)
+                Box(
+                    modifier = Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))
+                    )
+                )
+                Text(
+                    "Molten Core",
+                    modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                    color = Color.White,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Image(
+                bitmap = tierBorder,
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = RealmSurface)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                ComponentIndicator("Database", state.database, Modifier.weight(1f))
+                ComponentIndicator("Auth", state.authserver, Modifier.weight(1f))
+                ComponentIndicator("World", state.worldserver, Modifier.weight(1f))
+                ComponentIndicator("Ollama", state.ollama, Modifier.weight(1f))
             }
         }
+        ServerControlButton(
+            running = state.isRunning,
+            busy = state.isBusy,
+            managementBusy = managementBusy,
+            busyLabel = phaseLabel(state.phase),
+            onStart = onStart,
+            onStop = onStop
+        )
         if (!state.isRunning && state.database == ComponentStatus.RUNNING) {
-            TextButton(onClick = onStop, enabled = !state.isBusy && !managementBusy) {
+            TextButton(
+                onClick = onStop,
+                enabled = !state.isBusy && !managementBusy,
+                colors = ButtonDefaults.textButtonColors(contentColor = ParchmentInk)
+            ) {
                 Text("Stop database")
-            }
-        }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = RealmSurface)
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("SERVER COMPONENTS", color = RealmMuted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    Text("3", color = RealmGold, style = MaterialTheme.typography.labelMedium)
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                StatusLine("Database (MariaDB)", state.database)
-                StatusLine("Authserver", state.authserver)
-                StatusLine("Worldserver", state.worldserver)
-                StatusLine("On-device Ollama", state.ollama)
-            }
-        }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = RealmSurface)
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("LATEST ACTIVITY", color = RealmMuted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    TextButton(
-                        onClick = {
-                            val exportedLog = logLines.joinToString("\n")
-                            clipboardManager.setText(AnnotatedString(exportedLog))
-                            exportedLog.chunked(3500).forEachIndexed { index, chunk ->
-                                Log.i("BYGDOK_EXPORT", "BYGDOK_EXPORT[$index] $chunk")
-                            }
-                        },
-                        enabled = logLines.isNotEmpty()
-                    ) { Text("COPY LOG", color = RealmGold) }
-                }
-                if (logLines.isEmpty()) {
-                    Text("No server activity yet", color = RealmMuted, style = MaterialTheme.typography.bodySmall)
-                } else {
-                    logLines.takeLast(3).forEach { line ->
-                        Text(
-                            text = line,
-                            color = RealmMuted,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2
-                        )
-                    }
-                }
             }
         }
     }
 }
 
 @Composable
-private fun StatusLine(label: String, status: ComponentStatus) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+private fun ServerControlButton(
+    running: Boolean,
+    busy: Boolean,
+    managementBusy: Boolean,
+    busyLabel: String,
+    onStart: () -> Unit,
+    onStop: () -> Unit
+) {
+    val enabled = !busy && !managementBusy
+    val background = ImageBitmap.imageResource(serverControlBackground(running, enabled))
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = if (running) onStop else onStart),
+        contentAlignment = Alignment.Center
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Box(
-                modifier = Modifier
-                    .width(8.dp)
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(50.dp))
-                    .background(if (status == ComponentStatus.RUNNING) Color(0xFF55C98A) else RealmMuted)
+        Image(
+            bitmap = background,
+            contentDescription = null,
+            modifier = Modifier.fillMaxWidth().aspectRatio(background.width.toFloat() / background.height)
+                .artworkShadow(background)
+        )
+        Row(
+            modifier = Modifier.padding(horizontal = 40.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.width(20.dp).height(20.dp),
+                    color = Color.White,
+                    strokeWidth = 2.dp
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+            }
+            Text(
+                if (busy) busyLabel else if (running) "STOP SERVER" else "START SERVER",
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
             )
-            Text(statusLabel(status), color = RealmMuted, style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+internal fun serverControlBackground(running: Boolean, enabled: Boolean): Int = when {
+    !enabled -> R.drawable.btn_disabled
+    running -> R.drawable.btn_red
+    else -> R.drawable.btn_green
+}
+
+@Composable
+private fun ComponentIndicator(label: String, status: ComponentStatus, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.clearAndSetSemantics { contentDescription = "$label: ${statusLabel(status)}" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(12.dp)
+                .height(12.dp)
+                .clip(RoundedCornerShape(50.dp))
+                .background(when (status) {
+                    ComponentStatus.RUNNING -> Color(0xFF55C98A)
+                    ComponentStatus.STARTING -> RealmGold
+                    ComponentStatus.FAILED -> MaterialTheme.colorScheme.error
+                    else -> RealmMuted
+                })
+        )
+        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+        Text(statusLabel(status), color = RealmMuted, style = MaterialTheme.typography.labelSmall,
+            textAlign = TextAlign.Center)
     }
 }
 
@@ -767,7 +885,6 @@ private fun AccountsPanel(
             BotAccountsScreen(Modifier.weight(1f))
             return@Column
         }
-        Text("Accounts", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(
             value = username,
             onValueChange = { username = it },
@@ -825,37 +942,193 @@ private fun AccountsPanel(
 private fun ConsolePanel(
     logLines: List<String>,
     enabled: Boolean,
+    databaseStatus: ComponentStatus,
+    authStatus: ComponentStatus,
+    worldStatus: ComponentStatus,
+    ollamaStatus: ComponentStatus,
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var command by rememberSaveable { mutableStateOf("") }
+    var paused by rememberSaveable { mutableStateOf(false) }
+    var clearedCount by rememberSaveable { mutableStateOf(0) }
+    var frozenCount by rememberSaveable { mutableStateOf(0) }
     val listState = rememberLazyListState()
+    val clipboardManager = LocalClipboardManager.current
+    val visibleEnd = if (paused) minOf(frozenCount, logLines.size) else logLines.size
+    val visibleLines = logLines.subList(minOf(clearedCount, visibleEnd), visibleEnd)
 
-    LaunchedEffect(logLines) {
-        if (logLines.isNotEmpty()) listState.scrollToItem(logLines.lastIndex)
+    LaunchedEffect(visibleLines.size) {
+        if (visibleLines.isNotEmpty()) listState.scrollToItem(visibleLines.lastIndex)
     }
 
+    var selectedComponent by rememberSaveable { mutableStateOf("World") }
+
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Worldserver Console", style = MaterialTheme.typography.titleLarge)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf(
+                Triple("Database", databaseStatus, "database"),
+                Triple("Auth", authStatus, "auth"),
+                Triple("World", worldStatus, "world"),
+                Triple("Ollama", ollamaStatus, "ollama")
+            ).forEach { (label, status, componentKey) ->
+                val selected = selectedComponent == label
+                val ok = status == ComponentStatus.RUNNING
+                val statusColor = when {
+                    ok -> Color(0xFF4CAF50)
+                    status == ComponentStatus.FAILED -> Color(0xFFC94A40)
+                    status == ComponentStatus.STARTING -> Color(0xFFE6C34A)
+                    else -> RealmOutline
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 54.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (selected) Color(0xFF2B3F58) else RealmSurface)
+                        .border(1.dp, if (selected) RealmGold else statusColor, RoundedCornerShape(7.dp))
+                        .clickable(role = Role.Tab) { selectedComponent = label }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(label, color = LeatherText, style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                    Text(statusLabel(status), color = statusColor, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(RealmSurface)
+                .border(1.dp, RealmGold.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val selectedStatus = when (selectedComponent) {
+                "Database" -> databaseStatus
+                "Auth" -> authStatus
+                "Ollama" -> ollamaStatus
+                else -> worldStatus
+            }
+            Text("$selectedComponent Server — ${statusLabel(selectedStatus)}", color = LeatherText,
+                style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        }
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxWidth().weight(1f)
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF05090C))
+                .border(2.dp, RealmGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                .padding(8.dp)
         ) {
-            items(logLines) { line -> Text(text = line, style = MaterialTheme.typography.bodySmall) }
+            items(visibleLines) { line ->
+                val color = when {
+                    line.contains("[Warn", ignoreCase = true) -> Color(0xFFE6C34A)
+                    line.contains("[Error", ignoreCase = true) -> Color(0xFFE5675C)
+                    line.contains("[Info", ignoreCase = true) -> Color(0xFF7FD17F)
+                    else -> LeatherText
+                }
+                Text(text = line, color = color, style = MaterialTheme.typography.bodySmall)
+            }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { frozenCount = logLines.size; paused = !paused },
+                modifier = Modifier.weight(1f)
+            ) { Text(if (paused) "Resume" else "Pause") }
+            OutlinedButton(
+                onClick = { clearedCount = logLines.size },
+                enabled = visibleLines.isNotEmpty(),
+                modifier = Modifier.weight(1f)
+            ) { Text("Clear") }
+            OutlinedButton(
+                onClick = {
+                    val exportedLog = logLines.joinToString("\n")
+                    clipboardManager.setText(AnnotatedString(exportedLog))
+                    exportedLog.chunked(3500).forEachIndexed { index, chunk ->
+                        Log.i("BYGDOK_EXPORT", "BYGDOK_EXPORT[$index] $chunk")
+                    }
+                },
+                enabled = logLines.isNotEmpty(),
+                modifier = Modifier.weight(1f)
+            ) { Text("Copy") }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             OutlinedTextField(
                 value = command,
                 onValueChange = { command = it.replace("\n", "").replace("\r", "") },
-                label = { Text("Command") },
+                placeholder = { Text("Enter command (e.g. .gm, .additem, .tele)…") },
                 singleLine = true,
                 enabled = enabled,
                 modifier = Modifier.weight(1f)
             )
             Button(
                 onClick = { onSend(command); command = "" },
-                enabled = enabled && command.isNotBlank()
+                enabled = enabled && command.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFA3261E), contentColor = Color.White)
             ) { Text("Send") }
+        }
+    }
+}
+
+@Composable
+private fun ScreenBanner(title: String, subtitle: String? = null) {
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF2F5C8F), Color(0xFF1B3A60))))
+                .border(2.dp, RealmGold, RoundedCornerShape(6.dp))
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(title, color = LeatherText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        if (subtitle != null) {
+            Text(subtitle, color = LeatherText, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun ConfigMenu(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    val rows = listOf(
+        Triple("accounts", "ACCOUNTS", "Manage player accounts"),
+        Triple("network", "NETWORK", "Realm connectivity"),
+        Triple("backups", "BACKUPS", "Create and restore backups"),
+        Triple("server", "SERVER", "Core server settings"),
+        Triple("ai", "AI", "Ollama and inference settings")
+    )
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { (page, title, subtitle) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFFE8D3A6))
+                    .border(1.5.dp, RealmGold, RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button) { onOpen(page) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, color = ParchmentInk, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(subtitle, color = ParchmentInk.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+                }
+                Text("›", color = Color(0xFFB8862B), style = MaterialTheme.typography.headlineMedium)
+            }
         }
     }
 }
@@ -912,7 +1185,6 @@ private fun ImportRealmPanel(
     val importMessage = logLines.lastOrNull { it.startsWith("[import]") || it.startsWith("[backup]") }
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Realm Backup", style = MaterialTheme.typography.titleLarge)
         Text("Stop all components and save mod edits first. Export includes every realm database, client data, " +
             "AI models and memories, imported GPU drivers, configurations and saved app settings.")
         Text("Keep the ZIP outside app storage and keep a copy of this APK. Backups contain credentials and " +

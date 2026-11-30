@@ -333,13 +333,7 @@ public:
 
     bool isExcludedFromProgression(Player* player)
     {
-        if(!sIndividualProgression->excludeAccounts) {
-            return false;
-        }
-        std::string accountName;
-        bool accountNameFound = AccountMgr::GetName(player->GetSession()->GetAccountId(), accountName);
-        std::regex excludedAccountsRegex (sIndividualProgression->excludedAccountsRegex);
-        return (accountNameFound && std::regex_match(accountName, excludedAccountsRegex));
+        return sIndividualProgression->isExcludedFromProgression(player);
     }
 
     static bool isAttuned(Player* player)
@@ -488,9 +482,20 @@ public:
             return true;
         }
         Player* otherPlayer = ObjectAccessor::FindPlayerByName(membername, false);
+        if (!otherPlayer)
+        {
+            ChatHandler(player->GetSession()).SendSysMessage("Unable to check the invited player's progression; please try again.");
+            return false;
+        }
         uint8 currentState = player->GetPlayerSetting("mod-individual-progression", SETTING_PROGRESSION_STATE).value;
         uint8 otherPlayerState = otherPlayer->GetPlayerSetting("mod-individual-progression", SETTING_PROGRESSION_STATE).value;
-        return (currentState == otherPlayerState);
+        if (currentState != otherPlayerState)
+        {
+            ChatHandler(player->GetSession()).PSendSysMessage(
+                "Cannot invite {}: your individual progression stages differ.", membername);
+            return false;
+        }
+        return true;
     }
 
     bool OnPlayerCanGroupAccept(Player* player, Group* group) override
@@ -1334,7 +1339,10 @@ public:
                 return;
             }
         }
-        if (spellInfo->Id == SPELL_RUNE_TAP || spellInfo->Id == SPELL_LIFE_STEAL)
+        // Custom glyph healing is derived from damage already adjusted for progression.
+        if (spellInfo->Id == SPELL_RUNE_TAP || spellInfo->Id == SPELL_LIFE_STEAL ||
+            spellInfo->Id == 900001 || spellInfo->Id == 900003 || spellInfo->Id == 900008 ||
+            spellInfo->Id == 900009)
         {
             return;
         }
@@ -1363,9 +1371,12 @@ public:
         }
     }
 
-    void ModifySpellDamageTaken(Unit* /*target*/, Unit* attacker, int32& damage, SpellInfo const* /*spellInfo*/) override
+    void ModifySpellDamageTaken(Unit* /*target*/, Unit* attacker, int32& damage, SpellInfo const* spellInfo) override
     {
         if (!sIndividualProgression->enabled || !attacker)
+            return;
+        // Divine Protector cleave is derived from an already-adjusted melee hit.
+        if (spellInfo && spellInfo->Id == 900005)
             return;
         bool isPet = attacker->GetOwner() && attacker->GetOwner()->GetTypeId() == TYPEID_PLAYER;
         if (!isPet && attacker->GetTypeId() != TYPEID_PLAYER)
