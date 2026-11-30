@@ -14,6 +14,7 @@ class RealmConfigInstaller(private val context: Context, private val paths: Real
 
     fun install() {
         val bundledMysqlClient = installMysqlClientExecutable()
+        val maxPlayerLevel = RealmMaxPlayerLevelSettingsStore(context).load()
         installConfig("authserver.conf", paths.authserverConf) { line ->
             patchDirective(line, "LogsDir", paths.logsDir.absolutePath)
                 ?: patchDirective(line, "SourceDirectory", paths.sqlDir.absolutePath)
@@ -31,10 +32,17 @@ class RealmConfigInstaller(private val context: Context, private val paths: Real
                 ?: patchDirective(line, "PlayerbotsDatabaseInfo", ".;${paths.socketFile.absolutePath};acore;acore;acore_playerbots")
                 ?: line
         }
+        paths.worldserverConf.writeText(
+            setRealmConfigInteger(paths.worldserverConf.readText(), RealmMaxPlayerLevelSettingsStore.WORLD_SERVER_KEY, maxPlayerLevel)
+        )
         val databaseConfig = File(paths.etcDir, "my.cnf")
         databaseConfig.writeText(mergeRealmServerConfig("[mysqld]\nversion=8.0.36\n",
             if (databaseConfig.isFile) databaseConfig.readText() else null))
-        realmModConfigStore(context).install(paths.modulesConfigDir)
+        paths.sbaRotationDir.mkdirs()
+        copyAssetTreeIfPresent("single-button-assistant/defaults", File(paths.sbaRotationDir, "defaults"))
+        installRealmModuleConfigs(
+            realmModConfigStore(context), paths.modulesConfigDir, paths.sbaRotationDir, maxPlayerLevel
+        )
         replaceBundledRealmSql(paths.sqlDir) { destination ->
             copyAssetTreeIfPresent("sql", destination)
         }
@@ -82,6 +90,24 @@ class RealmConfigInstaller(private val context: Context, private val paths: Real
     }
 }
 
+internal fun installRealmModuleConfigs(
+    store: RealmModConfigStore,
+    destination: File,
+    rotationDirectory: File,
+    maxPlayerLevel: Int,
+    portableConfigs: Map<RealmModDefinition, String> = emptyMap()
+) {
+    store.install(destination, portableConfigs)
+    val sbaConfig = File(destination, RealmMods.singleButtonAssistant.configFile)
+    sbaConfig.writeText(
+        setRealmConfigString(sbaConfig.readText(), "SingleButtonAssistant.RotationDirectory", rotationDirectory.absolutePath)
+    )
+    val playerbotsConfig = File(destination, RealmMods.playerbots.configFile)
+    playerbotsConfig.writeText(
+        setRealmConfigInteger(playerbotsConfig.readText(), RealmMaxPlayerLevelSettingsStore.PLAYERBOTS_KEY, maxPlayerLevel)
+    )
+}
+
 internal fun mergeRealmServerConfig(baseline: String, saved: String?): String {
     if (saved == null) return baseline
     val assignment = Regex("""^\s*([A-Za-z][A-Za-z0-9_.]*)\s*=""")
@@ -98,6 +124,40 @@ internal fun mergeRealmServerConfig(baseline: String, saved: String?): String {
     }.toMutableList()
     merged.addAll(savedLines.filterKeys { it !in known }.values)
     return merged.joinToString("\n")
+}
+
+internal fun setRealmConfigInteger(text: String, key: String, value: Int): String {
+    require(key.matches(Regex("""[A-Za-z][A-Za-z0-9_.]*"""))) { "Invalid realm config key: $key" }
+    require(value in RealmMaxPlayerLevelSettingsStore.MIN_PLAYER_LEVEL..RealmMaxPlayerLevelSettingsStore.MAX_PLAYER_LEVEL) {
+        "Maximum player level must be between ${RealmMaxPlayerLevelSettingsStore.MIN_PLAYER_LEVEL} and ${RealmMaxPlayerLevelSettingsStore.MAX_PLAYER_LEVEL}"
+    }
+    var matches = 0
+    val assignment = Regex("""^(\s*${Regex.escape(key)}\s*=\s*).*$""")
+    val updated = text.lineSequence().map { line ->
+        val match = assignment.matchEntire(line)
+        if (match == null) line else {
+            matches++
+            match.groupValues[1] + value
+        }
+    }.toList()
+    check(matches == 1) { "Expected exactly one $key setting, found $matches" }
+    return updated.joinToString("\n")
+}
+
+internal fun setRealmConfigString(text: String, key: String, value: String): String {
+    require(key.matches(Regex("""[A-Za-z][A-Za-z0-9_.]*"""))) { "Invalid realm config key: $key" }
+    val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+    var matches = 0
+    val assignment = Regex("""^(\s*${Regex.escape(key)}\s*=\s*).*$""")
+    val updated = text.lineSequence().map { line ->
+        val match = assignment.matchEntire(line)
+        if (match == null) line else {
+            matches++
+            match.groupValues[1] + "\"$escaped\""
+        }
+    }.toList()
+    check(matches == 1) { "Expected exactly one $key setting, found $matches" }
+    return updated.joinToString("\n") + "\n"
 }
 
 internal fun replaceBundledRealmSql(destination: File, copyAssets: (File) -> Unit) {

@@ -1,0 +1,128 @@
+#include "../src/GlyphOfLight.cpp"
+#include <cassert>
+#include <thread>
+
+int main()
+{
+    Player actor, ally, other;
+    Unit enemy;
+    DamageInfo damage{1001};
+    ProcEventInfo event{&actor, &enemy, &damage};
+    spell_glyph_of_light glyph;
+    assert(glyph.Validate(nullptr));
+    glyphSpellMgr.available = false;
+    assert(!glyph.Validate(nullptr));
+    glyphSpellMgr.available = true;
+    spell_seal_of_light_glyph seal;
+    assert(!glyph.CheckProc(event));
+    actor.auras.insert(SealOfLight);
+    actor.auras.insert(GlyphOfBattleHealer);
+    assert(glyph.CheckProc(event));
+    assert(!seal.CheckProc(event));
+    glyph.HandleProc(nullptr, event);
+    assert(actor.received == 0);
+
+    GroupReference self{&actor, nullptr};
+    GroupReference second{&other, &self};
+    GroupReference first{&ally, &second};
+    Group group{&first};
+    actor.group = &group;
+    actor.healthPct = 80;
+    ally.healthPct = 40;
+    other.healthPct = 20;
+    glyph.HandleProc(nullptr, event);
+    assert(other.received == 750);
+    assert(actor.healLogSpell == 900008);
+    other.nearby = false;
+    glyph.HandleProc(nullptr, event);
+    assert(ally.received == 750);
+    other.nearby = true;
+    other.inWorld = false;
+    glyph.HandleProc(nullptr, event);
+    assert(ally.received == 1500);
+    other.inWorld = true;
+    other.healthPct = ally.healthPct;
+    glyph.HandleProc(nullptr, event);
+    assert(ally.received == 2250);
+    actor.auras.erase(SealOfLight);
+    actor.auras.insert(SealOfWisdom);
+    assert(!glyph.CheckProc(event));
+    glyph.HandleProc(nullptr, event);
+    assert(ally.received == 2250);
+    actor.auras.erase(SealOfWisdom);
+    actor.auras.insert(SealOfLight);
+    other.alive = false;
+    ally.alive = false;
+    glyph.HandleProc(nullptr, event);
+    assert(actor.received == 0);
+    ally.alive = true;
+    damage.damage = 1;
+    glyph.HandleProc(nullptr, event);
+    assert(ally.received == 2250);
+    damage.damage = 0;
+    assert(!glyph.CheckProc(event));
+    damage.damage = 100;
+    event.target = &actor;
+    assert(!glyph.CheckProc(event));
+    event.target = &enemy;
+    actor.auras.erase(SealOfLight);
+    assert(!glyph.CheckProc(event));
+    actor.auras.erase(GlyphOfBattleHealer);
+    assert(seal.CheckProc(event));
+    actor.auras.insert(GlyphOfBattleHealer);
+    assert(!seal.CheckProc(event));
+
+    assert(glyphLogs.empty());
+    BygdokDiagnostics::enabled = true;
+    spell_glyph_of_light traced;
+    actor.auras.insert(SealOfLight);
+    assert(traced.CheckProc(event));
+    traced.HandleProc(nullptr, event);
+    assert(ally.received == 2325);
+    assert(glyphLogs.size() == 4);
+    assert(glyphLogs[0].find("BYGDOK_GLYPH_LIGHT_CHECK") == 0);
+    assert(glyphLogs[1].find("BYGDOK_GLYPH_LIGHT_HANDLER") == 0);
+    assert(glyphLogs[2].find("BYGDOK_GLYPH_LIGHT_TARGET") == 0);
+    assert(glyphLogs[3].find("BYGDOK_GLYPH_LIGHT_HEAL") == 0);
+    auto count = glyphLogs.size();
+    assert(traced.CheckProc(event));
+    traced.HandleProc(nullptr, event);
+    assert(ally.received == 2400 && glyphLogs.size() == count);
+    spell_glyph_of_light healingResult;
+    ally.healAbsorb = 10;
+    ally.effectiveLimit = 15;
+    assert(healingResult.CheckProc(event));
+    healingResult.HandleProc(nullptr, event);
+    assert(ally.received == 2415);
+    assert(glyphLogs.back().find("|50|65|15|10|50") != std::string::npos);
+    count = glyphLogs.size();
+    Player offline, dead, wrongMap, wrongPhase, far;
+    offline.inWorld = false;
+    dead.alive = false;
+    wrongMap.map = 2;
+    wrongPhase.phase = false;
+    far.nearby = false;
+    GroupReference refs[] = {{nullptr}, {&actor}, {&offline}, {&dead},
+                             {&wrongMap}, {&wrongPhase}, {&far}, {&ally}};
+    for (unsigned i = 0; i < 7; ++i)
+        refs[i].nextRef = &refs[i + 1];
+    Group rejectionGroup{refs};
+    actor.group = &rejectionGroup;
+    spell_glyph_of_light targetingResult;
+    assert(targetingResult.CheckProc(event));
+    targetingResult.HandleProc(nullptr, event);
+    assert(glyphLogs[glyphLogs.size()-2].find("|1|8|1|1|1|1|1|1|1|1|TestPlayer|50") != std::string::npos);
+    count = glyphLogs.size();
+    BygdokGlyphs::DiagnosticSampler sampler;
+    assert(sampler.Permit());
+    assert(!sampler.Permit());
+    std::this_thread::sleep_for(std::chrono::milliseconds(1001));
+    assert(sampler.Permit());
+    spell_glyph_of_light rejected;
+    actor.auras.erase(SealOfLight);
+    assert(!rejected.CheckProc(event));
+    assert(glyphLogs.size() == count + 1);
+    assert(glyphLogs.back().rfind("|0") == glyphLogs.back().size() - 2);
+    BygdokDiagnostics::enabled = false;
+    assert(!sampler.Permit());
+}

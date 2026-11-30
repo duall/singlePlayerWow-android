@@ -25,6 +25,7 @@
 #include "Random.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScriptMgr.h"
+#include "StallDiagnostics.h"
 #include "WorldScript.h"
 #include "WorldSession.h"
 #include "WorldSessionMgr.h"
@@ -225,6 +226,7 @@ bool GuildMateMgr::IsCharacterOnline(ObjectGuid::LowType guid)
 
 void GuildMateMgr::UpdateAIInternal(uint32 /*elapsed*/, bool /*minimal*/)
 {
+    BygdokDiagnostics::Scope diagnostic("guild-mate-update");
     if (!enabled || !initialized)
         return;
 
@@ -241,6 +243,8 @@ void GuildMateMgr::UpdateAIInternal(uint32 /*elapsed*/, bool /*minimal*/)
     {
         StartLogin();
     }
+
+    TrackOnlineGuildMates();
 
     // Process login queue
     if (!eligibleCharacters.empty() && loginQueueIndex < eligibleCharacters.size())
@@ -266,8 +270,7 @@ void GuildMateMgr::UpdateAIInternal(uint32 /*elapsed*/, bool /*minimal*/)
         ReconcileAutonomy();
     }
 
-    // Update bot sessions
-    UpdateSessions();
+    // Bot sessions are updated by RandomPlayerbotMgr, which owns masterless bot logins.
 }
 
 void GuildMateMgr::ProcessLoginBatch()
@@ -288,7 +291,7 @@ void GuildMateMgr::ProcessLoginBatch()
 
         // Skip if already a playerbot
         ObjectGuid fullGuid = ObjectGuid::Create<HighGuid::Player>(guid);
-        if (GetPlayerBot(fullGuid))
+        if (sRandomPlayerbotMgr.GetPlayerBot(fullGuid))
         {
             LOG_DEBUG("module.guildmate", "Guild Mate: Skipping {} (already a bot)", guid);
             continue;
@@ -310,31 +313,88 @@ void GuildMateMgr::ProcessLoginBatch()
     // Check if login complete
     if (loginQueueIndex >= eligibleCharacters.size())
     {
-        LOG_INFO("module.guildmate", "Guild Mate: {}/{} autonomous bots online",
-                 playerBots.size(), eligibleCharacters.size());
+        LOG_INFO("module.guildmate", "Guild Mate: all {} queued logins submitted", eligibleCharacters.size());
+    }
+}
+
+Player* GuildMateMgr::FindGuildMateBot(ObjectGuid::LowType guid)
+{
+    // Masterless logins complete through RandomPlayerbotMgr::OnBotLogin, so that holder owns the bot
+    // and its session updates. Registration there also means Playerbots' login reset has finished.
+    Player* bot = sRandomPlayerbotMgr.GetPlayerBot(guid);
+    if (!bot || !bot->IsInWorld() || bot->IsBeingTeleported() || !GET_PLAYERBOT_AI(bot))
+        return nullptr;
+
+    return bot;
+}
+
+void GuildMateMgr::TrackOnlineGuildMates()
+{
+    // Membership, not world state: bots are briefly out of the world during far teleports.
+    for (auto itr = initializedGuildMates.begin(); itr != initializedGuildMates.end();)
+    {
+        if (!sRandomPlayerbotMgr.GetPlayerBot(*itr))
+        {
+            playerControlledBots.erase(*itr);
+            itr = initializedGuildMates.erase(itr);
+        }
+        else
+            ++itr;
+    }
+
+    for (ObjectGuid::LowType guid : guildMateGuids)
+    {
+        if (initializedGuildMates.count(guid))
+            continue;
+
+        if (Player* bot = FindGuildMateBot(guid))
+            InitializeGuildMate(bot);
     }
 }
 
 void GuildMateMgr::OnBotLoginInternal(Player* const bot)
 {
+    // Only reached if a Guild Mate login is dispatched to this holder; normal setup is via TrackOnlineGuildMates().
+    InitializeGuildMate(bot);
+}
+
+void GuildMateMgr::ProtectGuildMateGear(Player* bot)
+{
+    // ProcessBot() randomizes gear when this event expires, and SetValue() only lasts a day.
+    // Guild Mates are real characters, so keep the event set before every ProcessBot() call.
+    uint32 botId = bot->GetGUID().GetCounter();
+    if (!sRandomPlayerbotMgr.GetValue(botId, "randomize"))
+        sRandomPlayerbotMgr.SetValue(botId, "randomize", 1);
+}
+
+void GuildMateMgr::InitializeGuildMate(Player* bot)
+{
     if (!bot)
         return;
 
-    LOG_INFO("module.guildmate", "Guild Mate: {} logged in ({}/{})",
-             bot->GetName(), playerBots.size(), eligibleCharacters.size());
+    ObjectGuid::LowType lowGuid = bot->GetGUID().GetCounter();
+    if (!initializedGuildMates.insert(lowGuid).second)
+        return;
 
-    // Mark as Guild Mate
-    guildMateGuids.insert(bot->GetGUID().GetCounter());
+    guildMateGuids.insert(lowGuid);
+
+    LOG_INFO("module.guildmate", "Guild Mate: {} logged in ({}/{})",
+             bot->GetName(), initializedGuildMates.size(), eligibleCharacters.size());
 
     // Ensure the bot can gain XP (unlike fixed-level RandomBots)
     bot->RemovePlayerFlag(PLAYER_FLAGS_NO_XP_GAIN);
 
-    // Set randomize event to prevent ProcessBot from re-randomizing this bot's gear
-    // Guild Mate bots are player alts with real gear, not randomly generated bots
-    uint32 botId = bot->GetGUID().GetCounter();
-    sRandomPlayerbotMgr.SetValue(botId, "randomize", 1);
+    ProtectGuildMateGear(bot);
 
-    // Get the PlayerbotAI for this bot (created by PlayerbotHolder::OnBotLogin())
+    // Already following a real player (e.g. invited before this check): leave Playerbots' follow setup intact.
+    // ReconcileAutonomy() applies autonomous strategies via RestoreAutonomy() once the group ends.
+    if (IsUnderPlayerControl(bot))
+    {
+        playerControlledBots.insert(lowGuid);
+        LOG_INFO("module.guildmate", "Guild Mate: {} is under player control at login", bot->GetName());
+        return;
+    }
+
     PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
     if (ai)
     {
@@ -374,7 +434,7 @@ void GuildMateMgr::OnBotLoginInternal(Player* const bot)
 
     // Teleport to level-appropriate zone (like RandomBots do)
     // This ensures the RPG system has valid grind/camp locations nearby
-    if (teleportOnLogin)
+    if (teleportOnLogin && !bot->GetGroup())
     {
         sRandomPlayerbotMgr.RandomTeleportForLevel(bot);
         LOG_INFO("module.guildmate", "Guild Mate: {} teleported to level-appropriate zone", bot->GetName());
@@ -573,16 +633,18 @@ void GuildMateMgr::EnsureHunterAmmo(Player* bot)
     LOG_INFO("module.guildmate", "Guild Mate: {} (Hunter) initialized fallback ammo {}", bot->GetName(), ammoEntry);
 }
 
-void GuildMateMgr::RestoreAutonomy(Player* bot)
+bool GuildMateMgr::RestoreAutonomy(Player* bot)
 {
     if (bot->IsInCombat())
-        return;
+        return false;
 
     PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
     if (!ai)
-        return;
+        return false;
 
+    // Mirrors Playerbots' random-bot release in PlayerbotAI::UpdateAIGroupMaster(), which skips non-random bots.
     ai->SetMaster(nullptr);
+    ai->Reset(true);
     ai->ResetStrategies();
 
     ai->ChangeStrategy("+grind", BOT_STATE_NON_COMBAT);
@@ -605,6 +667,7 @@ void GuildMateMgr::RestoreAutonomy(Player* bot)
     }
 
     LOG_INFO("module.guildmate", "Guild Mate: {} restored to autonomous state from current position", bot->GetName());
+    return true;
 }
 
 void GuildMateMgr::EnsureAutonomousStrategies(Player* bot)
@@ -650,15 +713,14 @@ void GuildMateMgr::EnsureAutonomousStrategies(Player* bot)
 
 void GuildMateMgr::ReconcileAutonomy()
 {
-    for (auto& [accountId, bot] : playerBots)
+    for (ObjectGuid::LowType lowGuid : initializedGuildMates)
     {
-        if (!bot || !bot->IsInWorld())
+        Player* bot = FindGuildMateBot(lowGuid);
+        if (!bot)
             continue;
 
-        ObjectGuid::LowType lowGuid = bot->GetGUID().GetCounter();
-        if (!IsGuildMate(lowGuid))
-            continue;
-
+        BygdokDiagnostics::Scope diagnostic("guild-mate-reconcile", BygdokDiagnostics::Enabled() ?
+            "bot=" + bot->GetName() + " guid=" + bot->GetGUID().ToString() : "");
         bool underControl = IsUnderPlayerControl(bot);
         bool wasControlled = playerControlledBots.count(lowGuid) > 0;
 
@@ -669,22 +731,36 @@ void GuildMateMgr::ReconcileAutonomy()
         }
         else if (!underControl && wasControlled)
         {
-            playerControlledBots.erase(lowGuid);
-            RestoreAutonomy(bot);
+            if (RestoreAutonomy(bot))
+                playerControlledBots.erase(lowGuid);
+            continue;
         }
 
-        // For autonomous bots, let RandomPlayerbotMgr finish any reset/teleport work first.
-        if (!underControl)
+        if (underControl)
+            continue;
+
+        // Playerbots only releases random bots when their group ends, so an ungrouped Guild Mate can keep
+        // a stale master and follow strategy. Check state, not only transitions, to catch short invites.
+        if (!bot->GetGroup())
         {
-            // Let RandomPlayerbotMgr handle maintenance (revive, teleport, refresh)
-            if (!bot->GetGroup() && periodicTeleport)
+            PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
+            if (ai->GetMaster() || ai->HasStrategy("follow", BOT_STATE_NON_COMBAT))
             {
-                sRandomPlayerbotMgr.ProcessBot(bot);
+                RestoreAutonomy(bot);
+                continue;
             }
 
-            EnsureLevelAppropriateZone(bot);
-            EnsureAutonomousStrategies(bot);
+            // Let RandomPlayerbotMgr handle maintenance (revive, teleport, refresh)
+            if (periodicTeleport)
+            {
+                ProtectGuildMateGear(bot);
+                BygdokDiagnostics::Scope maintenance("guild-mate-process-bot");
+                sRandomPlayerbotMgr.ProcessBot(bot);
+            }
         }
+
+        EnsureLevelAppropriateZone(bot);
+        EnsureAutonomousStrategies(bot);
     }
 }
 

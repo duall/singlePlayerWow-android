@@ -1,0 +1,38 @@
+diff --git a/src/server/game/Entities/Player/Player.cpp b/src/server/game/Entities/Player/Player.cpp
+--- a/src/server/game/Entities/Player/Player.cpp
++++ b/src/server/game/Entities/Player/Player.cpp
+@@ -13669,10 +13669,10 @@ void Player::InitGlyphsForLevel()
+     uint32 value = 0;
+ 
+     // 0x3F = 0x01 | 0x02 | 0x04 | 0x08 | 0x10 | 0x20 for 80 level
++    if (level >= 10)
++        value |= 0x01;
+     if (level >= 15)
+-        value |= (0x01 | 0x02);
+-    if (level >= 30)
+-        value |= 0x08;
++        value |= (0x02 | 0x08);
+     if (level >= 50)
+         value |= 0x04;
+     if (level >= 70)
+diff --git a/src/server/game/Spells/SpellEffects.cpp b/src/server/game/Spells/SpellEffects.cpp
+--- a/src/server/game/Spells/SpellEffects.cpp
++++ b/src/server/game/Spells/SpellEffects.cpp
+@@ -4550,6 +4550,8 @@ void Spell::EffectApplyGlyph(SpellEffIndex effIndex)
+     switch (m_glyphIndex)
+     {
+         case 0:
++            minLevel = 10;
++            break;
+         case 1:
+             minLevel = 15;
+             break;
+@@ -4557,7 +4559,7 @@ void Spell::EffectApplyGlyph(SpellEffIndex effIndex)
+             minLevel = 50;
+             break;
+         case 3:
+-            minLevel = 30;
++            minLevel = 15;
+             break;
+         case 4:
+             minLevel = 70;

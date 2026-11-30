@@ -11,7 +11,23 @@
 #include "Playerbots.h"
 #include "Queue.h"
 #include "Strategy.h"
+#include "StallDiagnostics.h"
 #include "Timer.h"
+
+namespace
+{
+std::string DiagnosticBot(Player* player)
+{
+    if (!BygdokDiagnostics::Enabled())
+        return {};
+    return "bot=" + player->GetName() + " guid=" + player->GetGUID().ToString() +
+        " map=" + std::to_string(player->GetMapId()) +
+        " instance=" + std::to_string(player->GetInstanceId()) +
+        " alive=" + std::to_string(player->IsAlive()) +
+        " pos=" + std::to_string(player->GetPositionX()) + "," +
+        std::to_string(player->GetPositionY()) + "," + std::to_string(player->GetPositionZ());
+}
+}
 
 Engine::Engine(PlayerbotAI* botAI, AiObjectContext* factory) : PlayerbotAIAware(botAI), aiObjectContext(factory)
 {
@@ -142,6 +158,7 @@ void Engine::Init()
 
 bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
 {
+    BygdokDiagnostics::Scope diagnostic("bot-engine", DiagnosticBot(botAI->GetBot()));
     LogAction("--- AI Tick ---");
 
     if (sPlayerbotAIConfig.LogValuesPerTick)
@@ -176,6 +193,8 @@ bool Engine::DoNextAction(Unit* /*unit*/, uint32 /*depth*/, bool minimal)
         Event event = basket->getEvent();
         ActionNode* actionNode = queue.Pop();  // NOTE: Pop() deletes basket
         Action* action = InitializeAction(actionNode);
+        BygdokDiagnostics::Scope actionDiagnostic("bot-action-evaluation",
+            BygdokDiagnostics::Enabled() ? actionNode->getName() : "");
 
         if (!action)
         {
@@ -318,6 +337,8 @@ bool Engine::MultiplyAndPush(
 
 ActionResult Engine::ExecuteAction(std::string const name, Event event, std::string const qualifier)
 {
+    BygdokDiagnostics::Scope diagnostic("bot-specific-action", BygdokDiagnostics::Enabled() ?
+        DiagnosticBot(botAI->GetBot()) + " action=" + name : "");
     bool result = false;
 
     ActionNode* actionNode = CreateActionNode(name);
@@ -588,6 +609,8 @@ Action* Engine::InitializeAction(ActionNode* actionNode)
 
 bool Engine::ListenAndExecute(Action* action, Event event)
 {
+    BygdokDiagnostics::Scope diagnostic("bot-action-execution", BygdokDiagnostics::Enabled() ?
+        DiagnosticBot(botAI->GetBot()) + " action=" + (action ? action->getName() : "<null>") : "");
     bool actionExecuted = false;
 
     if (action == nullptr)

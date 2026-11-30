@@ -1,0 +1,126 @@
+--- a/src/server/game/Entities/Creature/GossipDef.cpp
++++ b/src/server/game/Entities/Creature/GossipDef.cpp
+@@ -192,6 +192,7 @@
+ 
+ void PlayerMenu::SendGossipMenu(uint32 titleTextId, ObjectGuid objectGUID)
+ {
++    sScriptMgr->OnPlayerBeforeSendGossipMenu(_session->GetPlayer(), objectGUID);
+     _gossipMenu.SetSenderGUID(objectGUID);
+ 
+     WorldPacket data(SMSG_GOSSIP_MESSAGE, 24 + _gossipMenu.GetMenuItemCount() * 100 + _questMenu.GetMenuItemCount() * 75);     // guess size
+--- a/src/server/game/Entities/Player/Player.cpp
++++ b/src/server/game/Entities/Player/Player.cpp
+@@ -11040,16 +11040,18 @@
+         }
+     }
+ 
++    int64 unitPrice = pProto->BuyPrice;
++    sScriptMgr->OnPlayerGetVendorItemPrice(this, creature, GetSession()->GetCurrentVendor(), pProto, unitPrice);
+     uint32 price = 0;
+-    if (crItem->IsGoldRequired(pProto) && pProto->BuyPrice > 0) //Assume price cannot be negative (do not know why it is int32)
+-    {
+-        uint32 maxCount = MAX_MONEY_AMOUNT / pProto->BuyPrice;
++    if (crItem->IsGoldRequired(pProto) && unitPrice > 0)
++    {
++        uint32 maxCount = MAX_MONEY_AMOUNT / unitPrice;
+         if ((uint32)count > maxCount)
+         {
+             LOG_ERROR("entities.player", "Player {} tried to buy {} item id {}, causing overflow", GetName(), (uint32)count, pProto->ItemId);
+             count = (uint8)maxCount;
+         }
+-        price = pProto->BuyPrice * count; //it should not exceed MAX_MONEY_AMOUNT
++        price = unitPrice * count; //it should not exceed MAX_MONEY_AMOUNT
+ 
+         // reputation discount
+         price = uint32(std::floor(price * GetReputationPriceDiscount(creature)));
+--- a/src/server/game/Entities/Player/PlayerGossip.cpp
++++ b/src/server/game/Entities/Player/PlayerGossip.cpp
+@@ -23,6 +23,7 @@
+ #include "OutdoorPvPMgr.h"
+ #include "Pet.h"
+ #include "Player.h"
++#include "ScriptMgr.h"
+ #include "WorldSession.h"
+ 
+ /*********************************************************/
+@@ -47,6 +48,7 @@
+     if (source->IsCreature())
+     {
+         npcflags = source->ToUnit()->GetNpcFlags();
++        sScriptMgr->OnPlayerGetGossipNpcFlags(this, source->ToCreature(), npcflags);
+         if (showQuests && npcflags & UNIT_NPC_FLAG_QUESTGIVER)
+             PrepareQuestMenu(source->GetGUID());
+     }
+--- a/src/server/game/Handlers/ItemHandler.cpp
++++ b/src/server/game/Handlers/ItemHandler.cpp
+@@ -940,8 +940,10 @@
+                     continue;
+                 }
+ 
++                int64 unitPrice = itemTemplate->BuyPrice;
++                sScriptMgr->OnPlayerGetVendorItemPrice(_player, vendor, vendorEntry, itemTemplate, unitPrice);
+                 // reputation discount
+-                int32 price = item->IsGoldRequired(itemTemplate) ? uint32(std::floor(itemTemplate->BuyPrice * discountMod)) : 0;
++                int32 price = item->IsGoldRequired(itemTemplate) ? uint32(std::floor(unitPrice * discountMod)) : 0;
+ 
+                 data << uint32(slot + 1);       // client expects counting to start at 1
+                 data << uint32(item->item);
+--- a/src/server/game/Scripting/ScriptDefines/PlayerScript.cpp
++++ b/src/server/game/Scripting/ScriptDefines/PlayerScript.cpp
+@@ -963,6 +963,21 @@
+     CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_SEND_LIST_INVENTORY, script->OnPlayerSendListInventory(player, vendorGuid, vendorEntry));
+ }
+ 
++void ScriptMgr::OnPlayerBeforeSendGossipMenu(Player* player, ObjectGuid source)
++{
++    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_BEFORE_SEND_GOSSIP_MENU, script->OnPlayerBeforeSendGossipMenu(player, source));
++}
++
++void ScriptMgr::OnPlayerGetVendorItemPrice(Player* player, Creature* vendor, uint32 vendorEntry, ItemTemplate const* item, int64& price)
++{
++    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_GET_VENDOR_ITEM_PRICE, script->OnPlayerGetVendorItemPrice(player, vendor, vendorEntry, item, price));
++}
++
++void ScriptMgr::OnPlayerGetGossipNpcFlags(Player* player, Creature* creature, uint32& flags)
++{
++    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_GET_GOSSIP_NPC_FLAGS, script->OnPlayerGetGossipNpcFlags(player, creature, flags));
++}
++
+ void ScriptMgr::OnPlayerGetReputationPriceDiscount(Player const* player, Creature const* creature, float& discount)
+ {
+     CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_GET_REPUTATION_PRICE_DISCOUNT, script->OnPlayerGetReputationPriceDiscount(player, creature, discount));
+--- a/src/server/game/Scripting/ScriptDefines/PlayerScript.h
++++ b/src/server/game/Scripting/ScriptDefines/PlayerScript.h
+@@ -236,6 +236,9 @@
+     PLAYERHOOK_ON_BEFORE_RECEIVE_SPELL_LIST_FROM_TRAINER,
+     PLAYERHOOK_ON_GET_TRAINER_SPELL_STATE,
+     PLAYERHOOK_ON_AFTER_TRAIN_SPELL,
++    PLAYERHOOK_ON_BEFORE_SEND_GOSSIP_MENU,
++    PLAYERHOOK_ON_GET_VENDOR_ITEM_PRICE,
++    PLAYERHOOK_ON_GET_GOSSIP_NPC_FLAGS,
+     PLAYERHOOK_END
+ };
+ 
+@@ -861,6 +864,10 @@
+      */
+     virtual void OnPlayerSendListInventory(Player* /*player*/, ObjectGuid /*vendorGuid*/, uint32& /*vendorEntry*/) {}
+ 
++    virtual void OnPlayerBeforeSendGossipMenu(Player* /*player*/, ObjectGuid /*source*/) {}
++    virtual void OnPlayerGetVendorItemPrice(Player* /*player*/, Creature* /*vendor*/, uint32 /*vendorEntry*/, ItemTemplate const* /*item*/, int64& /*price*/) {}
++    virtual void OnPlayerGetGossipNpcFlags(Player* /*player*/, Creature* /*creature*/, uint32& /*flags*/) {}
++
+     /**
+      * @brief This hook is called whenever a player attempts to buy items, repair, take taxis, or learn spells. This then uses this information to call OnPlayerGetReputationPriceDiscoun(Player, FactionTemplateEntry, float)
+      *
+--- a/src/server/game/Scripting/ScriptMgr.h
++++ b/src/server/game/Scripting/ScriptMgr.h
+@@ -477,6 +477,9 @@
+     bool OnPlayerCanResurrect(Player* player);
+     bool OnPlayerCanGiveLevel(Player* player, uint8 newLevel);
+     void OnPlayerSendListInventory(Player* player, ObjectGuid vendorGuid, uint32& vendorEntry);
++    void OnPlayerBeforeSendGossipMenu(Player* player, ObjectGuid source);
++    void OnPlayerGetVendorItemPrice(Player* player, Creature* vendor, uint32 vendorEntry, ItemTemplate const* item, int64& price);
++    void OnPlayerGetGossipNpcFlags(Player* player, Creature* creature, uint32& flags);
+     void OnPlayerGetReputationPriceDiscount(Player const* player, Creature const* creature, float& discount);
+     void OnPlayerGetReputationPriceDiscount(Player const* player, FactionTemplateEntry const* factionTemplate, float& discount);
+     void OnPlayerLearnTaxiNode(Player const* player, uint32 nodeId);

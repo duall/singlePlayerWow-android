@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "classId": 8,
+  "specialisationIndex": 2,
+  "profiles": [
+    {
+      "id": "starter-class-8-spec-2",
+      "name": "Frost Mage starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "frostbolt-1-single",
+            "spellId": 116,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "ice-lance-2-single",
+            "spellId": 30455,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "deep-freeze-3-single",
+            "spellId": 44572,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "fire-blast-4-single",
+            "spellId": 2136,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "blizzard-1-cleave",
+            "spellId": 10,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "frostbolt-2-cleave",
+            "spellId": 116,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "ice-lance-3-cleave",
+            "spellId": 30455,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "blizzard-1-aoe",
+            "spellId": 10,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "frostbolt-2-aoe",
+            "spellId": 116,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "ice-lance-3-aoe",
+            "spellId": 30455,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

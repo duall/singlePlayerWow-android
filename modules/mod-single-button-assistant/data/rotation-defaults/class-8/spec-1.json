@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "classId": 8,
+  "specialisationIndex": 1,
+  "profiles": [
+    {
+      "id": "starter-class-8-spec-1",
+      "name": "Fire Mage starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "living-bomb-1-single",
+            "spellId": 55360,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "pyroblast-2-single",
+            "spellId": 11366,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "fireball-3-single",
+            "spellId": 133,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "fire-blast-4-single",
+            "spellId": 2136,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "flamestrike-1-cleave",
+            "spellId": 2120,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "fireball-2-cleave",
+            "spellId": 133,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "fire-blast-3-cleave",
+            "spellId": 2136,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "flamestrike-1-aoe",
+            "spellId": 2120,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "fireball-2-aoe",
+            "spellId": 133,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "fire-blast-3-aoe",
+            "spellId": 2136,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

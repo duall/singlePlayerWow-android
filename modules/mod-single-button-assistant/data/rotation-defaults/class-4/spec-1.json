@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "classId": 4,
+  "specialisationIndex": 1,
+  "profiles": [
+    {
+      "id": "starter-class-4-spec-1",
+      "name": "Combat Rogue starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "sinister-strike-1-single",
+            "spellId": 1752,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "killing-spree-2-single",
+            "spellId": 51690,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "eviscerate-3-single",
+            "spellId": 2098,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "blade-flurry-4-single",
+            "spellId": 13877,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "self"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "blade-flurry-1-cleave",
+            "spellId": 13877,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "self"
+          },
+          {
+            "id": "sinister-strike-2-cleave",
+            "spellId": 1752,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "eviscerate-3-cleave",
+            "spellId": 2098,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "blade-flurry-1-aoe",
+            "spellId": 13877,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "self"
+          },
+          {
+            "id": "sinister-strike-2-aoe",
+            "spellId": 1752,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "eviscerate-3-aoe",
+            "spellId": 2098,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

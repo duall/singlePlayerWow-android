@@ -29,6 +29,7 @@
 #include "ScriptMgr.h"
 #include "ServerScript.h"
 #include "SessionScript.h"
+#include "StallDiagnostics.h"
 #include "WorldScript.h"
 #include "cmath"
 
@@ -423,6 +424,9 @@ public:
 
         PlayerbotAI* botAI = PlayerbotsMgr::instance().GetPlayerbotAI(player);
 
+        if (packet.GetOpcode() == SMSG_GROUP_INVITE && BygdokDiagnostics::Enabled())
+            LOG_INFO("server", "BYGDOK_INVITE stage=delivery player={} guid={} ai={} in_world={}",
+                player->GetName(), player->GetGUID().ToString(), botAI != nullptr, player->IsInWorld());
         if (botAI != nullptr)
             botAI->HandleBotOutgoingPacket(packet);
 

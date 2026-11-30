@@ -1,0 +1,350 @@
+--- a/src/server/game/DungeonFinding/LFGMgr.cpp
++++ b/src/server/game/DungeonFinding/LFGMgr.cpp
+@@ -16,6 +16,7 @@
+  */
+ 
+ #include "LFGMgr.h"
++#include "LfgDiagnostics.h"
+ #include "BattlegroundMgr.h"
+ #include "Chat.h"
+ #include "CharacterCache.h"
+@@ -604,19 +605,45 @@
+         ObjectGuid guid = player->GetGUID();
+         ObjectGuid gguid = grp ? grp->GetGUID() : guid;
+         LfgJoinResultData joinData;
++        auto traceJoin = [&](char const* outcome)
++        {
++            if (BygdokLfgDiagnostics::Permit("join:" + guid.ToString() + ":" + outcome))
++            {
++                LOG_INFO("server", "BYGDOK_LFG_JOIN player={} guid={} level={} class={} roles={} outcome={} result={} dungeon_count={} dungeons={} lock_players={}",
++                    player->GetName(), guid.ToString(), player->GetLevel(), player->getClass(), roles,
++                    outcome, uint32(joinData.result), dungeons.size(), BygdokLfgDiagnostics::Ids(dungeons),
++                    joinData.lockmap.size());
++                unsigned count = 0;
++                for (auto const& member : joinData.lockmap)
++                    for (auto const& dungeon : member.second)
++                        if (count++ < 64)
++                            LOG_INFO("server", "BYGDOK_LFG_JOIN_LOCK player={} dungeon_entry={} lock_status={}",
++                                member.first.ToString(), dungeon.first, dungeon.second);
++                if (count > 64)
++                    LOG_INFO("server", "BYGDOK_LFG_JOIN_LOCK_TRUNCATED omitted={}", count - 64);
++            }
++        };
++        traceJoin("request");
+         LfgGuidSet players;
+         uint32 rDungeonId = 0;
+         bool isContinue = grp && grp->isLFGGroup() && GetState(gguid) != LFG_STATE_FINISHED_DUNGEON;
+ 
+         if (grp && (grp->isBGGroup() || grp->isBFGroup()))
+-            return;
++        {
++            traceJoin("battleground-group");
++            return;
++        }
+ 
+         if (!sScriptMgr->OnPlayerCanJoinLfg(player, roles, dungeons, comment))
+-            return;
++        {
++            traceJoin("join-script-veto");
++            return;
++        }
+ 
+         // pussywizard: can't join LFG/LFR while using LFR
+         if (GetState(player->GetGUID()) == LFG_STATE_RAIDBROWSER)
+         {
++            traceJoin("already-raid-browser");
+             LfgDungeonSet tmp;
+             SendRaidBrowserJoinedPacket(player, tmp, ""); // the df "eye" can disappear in various case, resend if needed
+             return;
+@@ -793,7 +820,10 @@
+ 
+         // pussywizard:
+         if (isRaid && grp && (grp->isLFGGroup() || guid != grp->GetLeaderGUID()))
+-            return;
++        {
++            traceJoin("raid-group-restriction");
++            return;
++        }
+ 
+          // Do not allow to change dungeon in the middle of a current dungeon
+         if (!isRaid && isContinue && grp->GetMembersCount() == 5)
+@@ -806,6 +836,7 @@
+         // Can't join. Send result
+         if (joinData.result != LFG_JOIN_OK)
+         {
++            traceJoin("rejected");
+             LOG_DEBUG("lfg", "LFGMgr::Join: [{}] joining with {} members. result: {}", guid.ToString(), grp ? grp->GetMembersCount() : 1, joinData.result);
+             if (!dungeons.empty())                             // Only should show lockmap when have no dungeons available
+                 joinData.lockmap.clear();
+@@ -822,7 +853,11 @@
+             else
+                 roles &= (PLAYER_ROLE_TANK | PLAYER_ROLE_HEALER | PLAYER_ROLE_DAMAGE);
+             if (!roles)
++            {
++                traceJoin("raid-no-roles");
+                 return;
++            }
++            traceJoin("raid-browser");
+             JoinRaidBrowser(player, roles, dungeons, comment);
+             SetState(guid, LFG_STATE_RAIDBROWSER);
+             SendRaidBrowserJoinedPacket(player, dungeons, comment);
+@@ -831,6 +866,7 @@
+ 
+         if (grp)                                               // Begin rolecheck
+         {
++            traceJoin("rolecheck");
+             // Create new rolecheck
+             LfgRoleCheck& roleCheck = RoleChecksStore[gguid];
+             roleCheck.roles.clear(); // pussywizard: NEW rolecheck, not old one with trash data >_>
+@@ -870,6 +906,7 @@
+             rolesMap[guid] = roles;
+             LFGQueue& queue = GetQueue(guid);
+             queue.AddQueueData(guid, GameTime::GetGameTime().count(), dungeons, rolesMap);
++            traceJoin("accepted");
+ 
+             if (!isContinue)
+             {
+--- a/src/server/game/DungeonFinding/LFGQueue.cpp
++++ b/src/server/game/DungeonFinding/LFGQueue.cpp
+@@ -16,6 +16,8 @@
+  */
+ 
+ #include "LFGQueue.h"
++#include "LfgDiagnostics.h"
++#include <array>
+ #include "Containers.h"
+ #include "DBCStores.h"
+ #include "GameTime.h"
+@@ -106,6 +108,14 @@
+ 
+     void LFGQueue::AddQueueData(ObjectGuid guid, time_t joinTime, LfgDungeonSet const& dungeons, LfgRolesMap const& rolesMap)
+     {
++        if (BygdokLfgDiagnostics::Permit("queue-add:" + guid.ToString()))
++        {
++            std::ostringstream roles;
++            for (auto const& role : rolesMap)
++                roles << role.first.ToString() << "=" << uint32(role.second) << ";";
++            LOG_INFO("server", "BYGDOK_LFG_QUEUE_ADD queue={} members={} roles={} dungeons={}",
++                guid.ToString(), rolesMap.size(), roles.str(), BygdokLfgDiagnostics::Ids(dungeons));
++        }
+         LOG_DEBUG("lfg", "JOINED AddQueueData: {}", guid.ToString());
+         QueueDataStore[guid] = LfgQueueData(joinTime, dungeons, rolesMap);
+         AddToQueue(guid);
+@@ -265,6 +275,15 @@
+         uint8 numLfgGroups = 0;
+         ObjectGuid guid;
+         uint64 addToFoundMask = 0;
++        auto diagnosticResult = [&](char const* reason, LfgCompatibility result)
++        {
++            if (BygdokDiagnostics::Enabled())
++            {
++                ++diagnosticResults[reason];
++                diagnosticExamples[reason] = check.toString();
++            }
++            return result;
++        };
+ 
+         for (uint8 i = 0; i < 5 && !(guid = check.guids[i]).IsEmpty() && numLfgGroups < 2 && numPlayers <= MAXGROUPSIZE; ++i)
+         {
+@@ -273,7 +292,7 @@
+             {
+                 LOG_ERROR("lfg", "LFGQueue::CheckCompatibility: [{}] is not queued but listed as queued!", guid.ToString());
+                 RemoveFromQueue(guid);
+-                return LFG_COMPATIBILITY_PENDING;
++                return diagnosticResult("missing-queue-data", LFG_COMPATIBILITY_PENDING);
+             }
+ 
+             // Store group so we don't need to call Mgr to get it later (if it's player group will be 0 otherwise would have joined as group)
+@@ -291,7 +310,7 @@
+         }
+ 
+         if (numLfgGroups > 1)
+-            return LFG_INCOMPATIBLES_MULTIPLE_LFG_GROUPS;
++            return diagnosticResult("multiple-lfg-groups", LFG_INCOMPATIBLES_MULTIPLE_LFG_GROUPS);
+ 
+         // Group with less that MAXGROUPSIZE members always compatible
+         if (!sLFGMgr->IsTesting() && check.size() == 1 && numPlayers < MAXGROUPSIZE)
+@@ -305,11 +324,11 @@
+             AddToCompatibles(strGuids);
+             if (roleCheckResult && roleCheckResult <= 15)
+                 foundMask |= ( (((uint64)1) << (roleCheckResult - 1)) | (((uint64)1) << (16 + roleCheckResult - 1)) | (((uint64)1) << (32 + roleCheckResult - 1)) | (((uint64)1) << (48 + roleCheckResult - 1)));
+-            return LFG_COMPATIBLES_WITH_LESS_PLAYERS;
++            return diagnosticResult("partial-single-entry", LFG_COMPATIBLES_WITH_LESS_PLAYERS);
+         }
+ 
+         if (numPlayers > MAXGROUPSIZE)
+-            return LFG_INCOMPATIBLES_TOO_MUCH_PLAYERS;
++            return diagnosticResult("too-many-players", LFG_INCOMPATIBLES_TOO_MUCH_PLAYERS);
+ 
+         // If it's single group no need to check for duplicate players, ignores, bad roles or bad dungeons as it's been checked before joining
+         if (check.size() > 1)
+@@ -339,11 +358,11 @@
+             }
+ 
+             if (numPlayers != proposalRoles.size())
+-                return LFG_INCOMPATIBLES_HAS_IGNORES;
++                return diagnosticResult("duplicate-or-ignore", LFG_INCOMPATIBLES_HAS_IGNORES);
+ 
+             uint8 roleCheckResult = LFGMgr::CheckGroupRoles(proposalRoles);
+             if (!roleCheckResult || roleCheckResult > 0xF)
+-                return LFG_INCOMPATIBLES_NO_ROLES;
++                return diagnosticResult("roles-incompatible", LFG_INCOMPATIBLES_NO_ROLES);
+ 
+             // now, every combination can occur only 4 times (explained in FindNewGroups)
+             if (foundMask & (((uint64)1) << (roleCheckResult - 1)))
+@@ -355,7 +374,7 @@
+                         if (foundMask & (((uint64)1) << (48 + roleCheckResult - 1)))
+                         {
+                             if (foundCount >= 10) // but only after finding at least 10 compatibles (this helps when there are few groups)
+-                                return LFG_INCOMPATIBLES_NO_ROLES;
++                                return diagnosticResult("combination-search-limit", LFG_INCOMPATIBLES_NO_ROLES);
+                         }
+                         else
+                             addToFoundMask |= (((uint64)1) << (48 + roleCheckResult - 1));
+@@ -379,7 +398,7 @@
+             }
+ 
+             if (proposalDungeons.empty())
+-                return LFG_INCOMPATIBLES_NO_DUNGEONS;
++                return diagnosticResult("no-common-dungeon", LFG_INCOMPATIBLES_NO_DUNGEONS);
+         }
+         else
+         {
+@@ -403,17 +422,17 @@
+             AddToCompatibles(strGuids);
+             foundMask |= addToFoundMask;
+             ++foundCount;
+-            return LFG_COMPATIBLES_WITH_LESS_PLAYERS;
++            return diagnosticResult("partial-compatible", LFG_COMPATIBLES_WITH_LESS_PLAYERS);
+         }
+ 
+         proposal.queues = strGuids;
+         proposal.isNew = numLfgGroups != 1;
+ 
+         if (!sLFGMgr->AllQueued(check)) // can't create proposal
+-            return LFG_COMPATIBILITY_PENDING;
++            return diagnosticResult("participants-not-queued", LFG_COMPATIBILITY_PENDING);
+ 
+         if (!sScriptMgr->CanCreateLfgProposal(proposal.queues))
+-            return LFG_INCOMPATIBLES_REJECTED_BY_SCRIPT;
++            return diagnosticResult("proposal-script-veto", LFG_INCOMPATIBLES_REJECTED_BY_SCRIPT);
+ 
+         // Create a new proposal
+         proposal.cancelTime = GameTime::GetGameTime().count() + LFG_TIME_PROPOSAL;
+@@ -470,12 +489,55 @@
+ 
+         sLFGMgr->AddProposal(proposal);
+ 
+-        return LFG_COMPATIBLES_MATCH;
++        return diagnosticResult("proposal-created", LFG_COMPATIBLES_MATCH);
+     }
+ 
+     void LFGQueue::UpdateQueueTimers(uint32 diff)
+     {
+         time_t currTime = GameTime::GetGameTime().count();
++        if (BygdokDiagnostics::Enabled() && currTime - diagnosticLastReport >= 60)
++        {
++            diagnosticLastReport = currTime;
++            LOG_INFO("server", "BYGDOK_LFG_QUEUE_SUMMARY entries={} new_entries={} compatible_sets={}",
++                QueueDataStore.size(), newToQueueStore.size(), CompatibleList.size());
++            unsigned logged = 0;
++            std::map<uint32, std::array<uint32, 4>> dungeonRoles;
++            for (auto const& entry : QueueDataStore)
++            {
++                std::ostringstream roles;
++                for (auto const& role : entry.second.roles)
++                {
++                    roles << role.first.ToString() << "=" << uint32(role.second) << ";";
++                    if (sLFGMgr->GetState(entry.first) == LFG_STATE_QUEUED)
++                        for (uint32 dungeon : entry.second.dungeons)
++                        {
++                            auto& counts = dungeonRoles[dungeon];
++                            ++counts[0];
++                            counts[1] += (role.second & PLAYER_ROLE_TANK) != 0;
++                            counts[2] += (role.second & PLAYER_ROLE_HEALER) != 0;
++                            counts[3] += (role.second & PLAYER_ROLE_DAMAGE) != 0;
++                        }
++                }
++                if (logged++ < 256)
++                    LOG_INFO("server", "BYGDOK_LFG_QUEUE_ENTRY queue={} wait_s={} state={} roles={} dungeons={}",
++                        entry.first.ToString(), currTime - entry.second.joinTime,
++                        uint32(sLFGMgr->GetState(entry.first)), roles.str(), BygdokLfgDiagnostics::Ids(entry.second.dungeons));
++            }
++            if (logged > 256)
++                LOG_INFO("server", "BYGDOK_LFG_QUEUE_TRUNCATED omitted_entries={}", logged - 256);
++            logged = 0;
++            for (auto const& dungeon : dungeonRoles)
++                if (logged++ < 128)
++                    LOG_INFO("server", "BYGDOK_LFG_DUNGEON_POOL dungeon={} members={} can_tank={} can_heal={} can_dps={}",
++                        dungeon.first, dungeon.second[0], dungeon.second[1], dungeon.second[2], dungeon.second[3]);
++            if (logged > 128)
++                LOG_INFO("server", "BYGDOK_LFG_POOL_TRUNCATED omitted_dungeons={}", logged - 128);
++            for (auto const& result : diagnosticResults)
++                LOG_INFO("server", "BYGDOK_LFG_MATCH_RESULT reason={} count={} example={}",
++                    result.first, result.second, diagnosticExamples[result.first]);
++            diagnosticResults.clear();
++            diagnosticExamples.clear();
++        }
+         bool sendQueueStatus = false;
+ 
+         if (m_QueueStatusTimer > LFG_QUEUEUPDATE_INTERVAL)
+--- a/src/server/game/DungeonFinding/LFGQueue.h
++++ b/src/server/game/DungeonFinding/LFGQueue.h
+@@ -119,6 +119,9 @@
+         LfgWaitTimesContainer waitTimesDpsStore;           // Average wait time to find a group queuing as dps
+         LfgGuidList newToQueueStore;                       // New groups to add to queue
+         LfgGuidList restoredAfterProposal;
++        std::map<std::string, uint64> diagnosticResults;
++        std::map<std::string, std::string> diagnosticExamples;
++        time_t diagnosticLastReport = 0;
+     };
+ }
+ 
+--- /dev/null
++++ b/src/server/game/DungeonFinding/LfgDiagnostics.h
+@@ -0,0 +1,45 @@
++#ifndef BYGDOK_LFG_DIAGNOSTICS_H
++#define BYGDOK_LFG_DIAGNOSTICS_H
++
++#include "StallDiagnostics.h"
++#include <map>
++
++namespace BygdokLfgDiagnostics
++{
++inline bool Permit(std::string const& key)
++{
++    if (!BygdokDiagnostics::Enabled())
++        return false;
++    static std::mutex mutex;
++    static std::map<std::string, std::chrono::steady_clock::time_point> reports;
++    auto now = std::chrono::steady_clock::now();
++    std::lock_guard<std::mutex> lock(mutex);
++    for (auto it = reports.begin(); it != reports.end();)
++        if (now - it->second >= std::chrono::seconds(60))
++            it = reports.erase(it);
++        else
++            ++it;
++    if (reports.find(key) != reports.end() || reports.size() >= 4096)
++        return false;
++    reports.emplace(key, now);
++    return true;
++}
++
++template<class Container>
++std::string Ids(Container const& values)
++{
++    std::ostringstream out;
++    unsigned count = 0;
++    for (auto const& value : values)
++    {
++        if (count++ == 128)
++        {
++            out << "...";
++            break;
++        }
++        out << value << ",";
++    }
++    return out.str();
++}
++}
++#endif

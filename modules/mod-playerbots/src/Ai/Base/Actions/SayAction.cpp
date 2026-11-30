@@ -9,6 +9,7 @@
 #include "Event.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "StallDiagnostics.h"
 #include <regex>
 #include <string>
 
@@ -215,8 +216,15 @@ void ChatReplyAction::ChatReplyDo(Player* bot, uint32& type, uint32& guid1, std:
         return;
     }
 
-    auto messageRepy = GenerateReplyMessage(bot, msg, guid1, name);
-    SendGeneralResponse(bot, chatChannelSource, messageRepy, name);
+    std::string messageRepy;
+    {
+        BygdokDiagnostics::Scope phase("bot-chat-reply-generate");
+        messageRepy = GenerateReplyMessage(bot, msg, guid1, name);
+    }
+    {
+        BygdokDiagnostics::Scope phase("bot-chat-reply-send");
+        SendGeneralResponse(bot, chatChannelSource, messageRepy, name);
+    }
 }
 
 bool ChatReplyAction::HandleThunderfuryReply(Player* bot, ChatChannelSource chatChannelSource)

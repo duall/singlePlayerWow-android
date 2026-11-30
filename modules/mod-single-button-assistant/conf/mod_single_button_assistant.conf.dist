@@ -4,5 +4,13 @@
 # Single Button Assistant
 ########################################
 
-# Enables the Retribution Paladin single-target damage button.
+# Enables the Single Button Assistant.
 SingleButtonAssistant.Enable = 1
+
+# Profiles are read from defaults/ and custom/; validated pending profiles are staged here.
+SingleButtonAssistant.RotationDirectory = "data/single-button-assistant"
+
+# Radius in yards used to count relevant attackable enemies for scenario stacks.
+# Enemies must be alive, in line of sight, and engaged with the player or
+# selected target. Valid range: 1-100.
+SingleButtonAssistant.EnemyDetectionRange = 10

@@ -1,0 +1,136 @@
+diff --git a/src/server/game/Combat/ThreatManager.cpp b/src/server/game/Combat/ThreatManager.cpp
+--- a/src/server/game/Combat/ThreatManager.cpp
++++ b/src/server/game/Combat/ThreatManager.cpp
+@@ -424,6 +424,9 @@ void ThreatManager::AddThreat(Unit* target, float amount, SpellInfo const* spell
+     if (!ignoreModifiers)
+         amount = CalculateModifiedThreat(amount, target, spell);
+ 
++    if (amount > 0.0f && !ignoreModifiers && !ignoreRedirects && target->IsPlayer() && target->HasAura(900005) && (target->HasAura(20154) || target->HasAura(21084)))
++        amount *= 2.0f;
++
+     // the owner's AI sees the threat once, before any of it is redirected; the redirected shares are not reported again
+     if (!ignoreRedirects)
+     {
+diff --git a/src/server/game/Entities/Unit/Unit.cpp b/src/server/game/Entities/Unit/Unit.cpp
+--- a/src/server/game/Entities/Unit/Unit.cpp
++++ b/src/server/game/Entities/Unit/Unit.cpp
+@@ -268,6 +268,11 @@ void DamageInfo::AbsorbDamage(uint32 amount)
+     m_damage -= amount;
+ }
+ 
++void DamageInfo::ReduceDamage(uint32 amount)
++{
++    m_damage -= std::min(amount, GetDamage());
++}
++
+ void DamageInfo::ResistDamage(uint32 amount)
+ {
+     amount = std::min(amount, GetDamage());
+@@ -1986,12 +1991,12 @@ void Unit::CalculateMeleeDamage(Unit* victim, CalcDamageInfo* damageInfo, Weapon
+ 
+             if (damageInfo->damages[i].absorb)
+             {
+-                tmpHitInfo[i] |= (damageInfo->damages[i].damage - damageInfo->damages[i].absorb == 0 ? HITINFO_FULL_ABSORB : HITINFO_PARTIAL_ABSORB);
++                tmpHitInfo[i] |= (dmgInfo.GetDamage() == 0 && dmgInfo.GetResist() == 0 ? HITINFO_FULL_ABSORB : HITINFO_PARTIAL_ABSORB);
+             }
+ 
+             if (damageInfo->damages[i].resist)
+             {
+-                tmpHitInfo[i] |= (damageInfo->damages[i].damage - damageInfo->damages[i].resist == 0 ? HITINFO_FULL_RESIST : HITINFO_PARTIAL_RESIST);
++                tmpHitInfo[i] |= (dmgInfo.GetDamage() == 0 && dmgInfo.GetAbsorb() == 0 ? HITINFO_FULL_RESIST : HITINFO_PARTIAL_RESIST);
+             }
+ 
+             damageInfo->damages[i].damage = dmgInfo.GetDamage();
+@@ -2359,3 +2359,10 @@ void Unit::CalcAbsorbResist(DamageInfo& dmgInfo, bool Splited, uint8 casterLevel
++    if (victim->IsPlayer() && victim->HasAura(900005) &&
++        (victim->HasAura(20154) || victim->HasAura(21084)))
++    {
++        dmgInfo.ReduceDamage(damage / 5);
++        damage = dmgInfo.GetDamage();
++    }
++
+     // Magic damage, check for resists
+     // Ignore spells that cant be resisted
+     // Xinef: holy resistance exists for npcs
+@@ -3175,6 +3175,9 @@ MeleeHitOutcome Unit::RollMeleeOutcomeAgainst(Unit const* victim, WeaponAttackTy
+ 
+     // Critical chance
+     tmp = crit_chance;
++    if (!GetCharmerOrOwnerPlayerOrPlayerItself() && victim->IsPlayer() &&
++        victim->HasAura(900005) && (victim->HasAura(20154) || victim->HasAura(21084)))
++        tmp = 0;
+ 
+     if (tmp > 0 && roll < (sum += tmp))
+     {
+@@ -4610,6 +4613,8 @@ void Unit::_ApplyAura(AuraApplication* aurApp, uint8 effMask)
+     }
+ 
+     sScriptMgr->OnAuraApply(this, aura);
++    if (IsPlayer() && (aura->GetId() == 900005 || aura->GetId() == 20154 || aura->GetId() == 21084))
++        ToPlayer()->UpdateArmor();
+ }
+ 
+ // removes aura application from lists and unapplies effects
+@@ -4704,6 +4709,8 @@ void Unit::_UnapplyAura(AuraApplicationMap::iterator& i, AuraRemoveMode removeMode)
+ 
+     sScriptMgr->OnAuraRemove(this, aurApp, removeMode);
++    if (IsPlayer() && (aura->GetId() == 900005 || aura->GetId() == 20154 || aura->GetId() == 21084))
++        ToPlayer()->UpdateArmor();
+ 
+     if (this->ToCreature() && this->ToCreature()->IsAIEnabled)
+         this->ToCreature()->AI()->OnAuraRemove(aurApp, removeMode);
+ }
+@@ -9193,6 +9200,9 @@ float Unit::SpellTakenCritChance(Unit const* caster, SpellInfo const* spellProto,
+     if (!spellProto->IsPositive())
+         crit_chance += GetTotalAuraModifier(SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE);
+ 
++    if (caster && !caster->GetCharmerOrOwnerPlayerOrPlayerItself() && !spellProto->IsPositive() &&
++        IsPlayer() && HasAura(900005) && (HasAura(20154) || HasAura(21084)))
++        return 0.0f;
+     // xinef: can be negative!
+     return crit_chance;
+ }
+diff --git a/src/server/game/Entities/Unit/Unit.h b/src/server/game/Entities/Unit/Unit.h
+--- a/src/server/game/Entities/Unit/Unit.h
++++ b/src/server/game/Entities/Unit/Unit.h
+@@ -369,6 +369,7 @@ public:
+     void ModifyDamage(int32 amount);
++    void ReduceDamage(uint32 amount);
+     void AbsorbDamage(uint32 amount);
+     void ResistDamage(uint32 amount);
+     void BlockDamage(uint32 amount);
+ 
+     [[nodiscard]] Unit* GetAttacker() const { return m_attacker; };
+diff --git a/src/server/game/Entities/Unit/StatSystem.cpp b/src/server/game/Entities/Unit/StatSystem.cpp
+--- a/src/server/game/Entities/Unit/StatSystem.cpp
++++ b/src/server/game/Entities/Unit/StatSystem.cpp
+@@ -285,6 +285,9 @@ void Player::UpdateArmor()
+ 
+     value *= GetPctModifierValue(unitMod, TOTAL_PCT);
+ 
++    if (HasAura(900005) && (HasAura(20154) || HasAura(21084)))
++        value *= 2.0f;
++
+     SetArmor(int32(value));
+ 
+     UpdateAttackPowerAndDamage();                           // armor dependent auras update for SPELL_AURA_MOD_ATTACK_POWER_OF_ARMOR
+diff --git a/src/server/game/Spells/SpellInfo.cpp b/src/server/game/Spells/SpellInfo.cpp
+--- a/src/server/game/Spells/SpellInfo.cpp
++++ b/src/server/game/Spells/SpellInfo.cpp
+@@ -2834,6 +2834,16 @@ int32 SpellInfo::CalcPowerCost(WorldObject const* caster, SpellSchoolMask school
+     if (!unitCaster)
+         return 0;
+ 
++    if (unitCaster->IsPlayer() &&
++        (((Id == 20154 || Id == 21084) && unitCaster->HasAura(900005)) ||
++         (Id == 20165 && unitCaster->HasAura(900001)) ||
++         (SpellFamilyName == SPELLFAMILY_PALADIN && PowerType == POWER_MANA &&
++          (!IsPositive() ||
++           (GetFirstRankSpell()->Id == 20473 && spell && spell->m_targets.GetUnitTarget() &&
++            !unitCaster->IsFriendlyTo(spell->m_targets.GetUnitTarget()))) &&
++          unitCaster->HasAura(900001) && unitCaster->HasAura(20165))))
++        return 0;
++
+     // Spell drain all exist power on cast (Only paladin lay of Hands)
+     if (AttributesEx & SPELL_ATTR1_USE_ALL_MANA)
+     {

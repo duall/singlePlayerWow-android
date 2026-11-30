@@ -46,7 +46,7 @@ public:
     bool IsUnderPlayerControl(Player* bot);
 
     // Get statistics
-    uint32 GetOnlineCount() const { return playerBots.size(); }
+    uint32 GetOnlineCount() const { return initializedGuildMates.size(); }
     uint32 GetEligibleCount() const { return eligibleCharacters.size(); }
 
     // Configuration getters
@@ -72,11 +72,15 @@ private:
     bool IsCharacterOnline(ObjectGuid::LowType guid);
 
     // Autonomy lifecycle
+    Player* FindGuildMateBot(ObjectGuid::LowType guid);
+    void TrackOnlineGuildMates();
+    void InitializeGuildMate(Player* bot);
+    void ProtectGuildMateGear(Player* bot);
     bool ShouldRelocateForLevel(Player* bot);
     bool TryRelocateGuildMateForLevel(Player* bot);
     void EnsureLevelAppropriateZone(Player* bot);
     void EnsureHunterAmmo(Player* bot);
-    void RestoreAutonomy(Player* bot);
+    bool RestoreAutonomy(Player* bot);
     void ReconcileAutonomy();
     void EnsureAutonomousStrategies(Player* bot);
 
@@ -102,6 +106,10 @@ private:
     std::unordered_set<ObjectGuid::LowType> guildMateGuids;
     std::unordered_set<uint32> excludedAccounts;
     uint32 loginQueueIndex;
+
+    // Guild Mates that are online and have had their autonomous setup applied.
+    // Playerbots registers masterless logins with RandomPlayerbotMgr, not with this holder.
+    std::unordered_set<ObjectGuid::LowType> initializedGuildMates;
 
     // Tracks bots currently under legitimate player control
     std::unordered_set<ObjectGuid::LowType> playerControlledBots;

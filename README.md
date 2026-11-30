@@ -14,6 +14,7 @@ This README is the central project overview and local development guide.
 - **Android management app:** A Kotlin/Jetpack Compose app with initial setup, server start/stop and status, activity logs and console, account management, network settings, mod controls and configuration, and full realm backup export/restore.
 - **Solo-play features:** Playerbots, a Retribution Paladin single-button combat assistant, and a curated set of AzerothCore modules for progression, quality of life, and gameplay customization.
 - **Bygdok modules:** Guild Mate for autonomous guild characters, feature-rich LLM Chatter for AI-powered bot dialogue, and Transmog Plus for slot-based transmogrification.
+- **Experimental custom glyphs:** [Bygdok Glyphs](modules/mod-bygdok-glyphs/README.md) includes the Paladin Battle Healer and Divine Protector glyphs and requires the shared client patch and glyph progression addon.
 - **Separate game data:** Maps, vmaps, mmaps, and dbc data are downloaded on first run; they are not included in the APK.
 
 The Android app hosts the realm server; it is not the WoW game client. You need a compatible 3.3.5a client to connect to the realm.
@@ -92,13 +93,13 @@ Before launching authserver, the app clears the temporary version-mismatch flag 
 
 Connect using a compatible WoW 3.3.5a client configured with the realm address set in the app. Use the account created during setup. The game client is separate; this project does not require a particular client-running solution such as Winlator. Network access from another device depends on the address and network configuration; remote connectivity is not guaranteed by this README.
 
-The dashboard also provides **Accounts**, **Network**, **Console**, **Backup** and **Mods** tabs.
+The dashboard has a top bar, a scrollable Home content area, and a bottom navigation bar. The navigation bar provides **Home**, **Console**, **Mods** and **Config**; Accounts, Network and Backups are pages inside Config, and the top-bar settings button opens Config.
 
 ### Full realm backup and restore
 
 1. Save or discard mod edits, stop the realm, and wait until **all** components
    (including MariaDB and Ollama) are stopped.
-2. Open **Backup > Export full realm** and choose a ZIP destination using
+2. Open **Config > Backups > Export full realm** and choose a ZIP destination using
    Android's file picker. Save outside the app's private storage, such as
    Downloads or a document provider. Wait for the success message; do not use
    an interrupted or failed export.
@@ -118,7 +119,7 @@ reapplied on startup.
 After a fresh install, choose **Import existing realm** on the first-run
 screen **before starting MariaDB**. Select the full backup instead of creating
 a new realm. For an existing installation, stop all components and select
-**Backup > Select backup archive**. Restore replaces the realm, mod settings,
+**Config > Backups > Select backup archive**. Restore replaces the realm, mod settings,
 models, drivers and app preferences rather than merging them. Every file's
 SHA-256 and size are checked before replacement. The previous installation
 is retained during replacement; failed/interrupted replacements roll back
@@ -129,7 +130,7 @@ Restore requires the same bundled MariaDB executable as the exporting app;
 incompatible runtimes are rejected before replacement. Using the same APK is
 recommended to preserve core/module behavior too. A fresh install can then
 start without re-downloading included client data or models. Network addresses
-are restored unchanged; update them in **Network** if the device/network changed.
+are restored unchanged; update them in **Config > Network** if the device/network changed.
 Imported drivers still require compatible hardware and Android versions.
 
 Backups are **not encrypted** and can contain account credentials, provider
@@ -147,6 +148,11 @@ provide the complete restoration guarantees of the app's new full backups.
 ### Managing mods
 
 Open **Mods** in the dashboard while the server is stopped. All 15 bundled modules have an enable switch and **Configure** screen. Search for a configuration key, edit its value using the existing format (including quotes around strings), and select **Save settings**. Changes apply at the next server start; they are not live reloads. Unsaved editor changes are retained when switching tabs, and starting from Home returns to Mods until you save or discard them.
+
+To investigate world freezes, use **Mods → Server diagnostics → Enable server stall diagnostics**.
+This switch saves automatically and applies on the next realm start. Watch the **Console**
+for `BYGDOK_STALL` reports, then turn diagnostics off when finished. No PC or manual file
+editing is needed. See the [diagnostic guide](wiki/server-stall-diagnostics.md).
 
 Settings are stored separately from the APK's templates in the app's private `files/mod-settings` directory. They survive rebuilding and installing an update with the **same application ID and signing key**, and are reapplied whenever effective server configs are generated. New bundled settings are merged in without overwriting saved values. Uninstalling, clearing app data, or switching to a separately installed application/signature does not preserve this storage. Module preferences are not a substitute for a realm backup. App-saved settings take priority over portable backup configs during import validation.
 
@@ -178,10 +184,11 @@ The local MariaDB client may warn that `--ssl-verify-server-cert` is disabled fo
 
 - **Playerbots** provide autonomous characters and are a core part of the solo-play experience.
 - **Guild Mate** can automatically run configured guild characters using Playerbots AI. Human accounts can be excluded.
+- **Dungeon Finder Expansion** redirects later-expansion random queues to the group's available expansion and limits matched random bots by player progression. Configure it under **Mods → Dungeon Finder Expansion**; see the [integration notes](wiki/lfg-expansion.md).
 - **LLM Chatter** adds contextual bot conversations and group, guild and roleplay features. Its Python bridge is embedded in the Android app; configure an Ollama, OpenAI-compatible or Anthropic provider in the module settings.
 - **Transmog Plus** provides slot-based appearances and an account-wide collection. Its visual client addon is optional; the module also has an in-game gossip interface.
 
-All 15 selected modules are stored as ordinary source files in [`modules/`](modules/), not Git submodules. Builds use these local copies and do not download modules or check out upstream versions over local edits. [`modules/manifest.json`](modules/manifest.json) records the selected modules and their upstream provenance:
+All selected modules are stored as ordinary source files in [`modules/`](modules/), not Git submodules. Builds use these local copies and do not download modules or check out upstream versions over local edits. [`modules/manifest.json`](modules/manifest.json) records the selected modules and their upstream provenance:
 
 - `mod-account-achievements`
 - `mod-aoe-loot`
@@ -195,11 +202,14 @@ All 15 selected modules are stored as ordinary source files in [`modules/`](modu
 - `mod-playerbots`
 - `mod-player-bot-level-brackets`
 - `mod-individual-progression`
+- `mod-lfg-expansion`
 - `mod-guild-mate`
 - `mod-transmog-plus`
 - `mod-llm-chatter`
+- `mod-single-button-assistant`
+- `mod-bygdok-glyphs`
 
-The 13 vendored upstream modules retain their source snapshots, including upstream license files and source notices where supplied, with local changes where needed for Bygdok integration. Guild Mate and Transmog Plus retain their Bygdok-maintained implementations. The recorded upstream commits describe their origins, not a requirement to download or reset them during a build.
+Vendored upstream modules retain their source snapshots, including upstream license files and source notices where supplied, with local changes where needed for Bygdok integration. Guild Mate and Transmog Plus retain their Bygdok-maintained implementations. The recorded upstream commits describe their origins, not a requirement to download or reset them during a build.
 
 Edit a module directly in its directory, then run `npm run build`. The runtime build calls [`scripts/stage-server-modules.py`](scripts/stage-server-modules.py) to replace generated module copies and remove stale `mod-*` directories from the AzerothCore build tree. Do not edit those generated copies. The auction-house module is staged as `mod-ah-bot` because its pinned script-loader symbol requires that directory name; its repository source remains under `mod-ah-bot-plus`.
 

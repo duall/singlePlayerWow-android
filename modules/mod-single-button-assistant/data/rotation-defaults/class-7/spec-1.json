@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "classId": 7,
+  "specialisationIndex": 1,
+  "profiles": [
+    {
+      "id": "starter-class-7-spec-1",
+      "name": "Enhancement Shaman starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "stormstrike-1-single",
+            "spellId": 17364,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "lava-lash-2-single",
+            "spellId": 60103,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "earth-shock-3-single",
+            "spellId": 8042,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "lightning-bolt-4-single",
+            "spellId": 403,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "chain-lightning-1-cleave",
+            "spellId": 421,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "stormstrike-2-cleave",
+            "spellId": 17364,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "lava-lash-3-cleave",
+            "spellId": 60103,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "chain-lightning-1-aoe",
+            "spellId": 421,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "stormstrike-2-aoe",
+            "spellId": 17364,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "lava-lash-3-aoe",
+            "spellId": 60103,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

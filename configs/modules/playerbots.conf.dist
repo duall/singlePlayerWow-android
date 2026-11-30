@@ -750,7 +750,7 @@ Playerbots.RandomBotRandomPassword = 0
 
 # Minimum and maximum levels for randombots
 Playerbots.RandomBotMinLevel = 1
-Playerbots.RandomBotMaxLevel = 80
+Playerbots.RandomBotMaxLevel = 60
 
 # Sync max randombot level with max level of online players
 # Default: 0 (disabled)

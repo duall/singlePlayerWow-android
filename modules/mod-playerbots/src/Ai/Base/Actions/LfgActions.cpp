@@ -8,11 +8,17 @@
 #include "AiFactory.h"
 #include "ItemVisitors.h"
 #include "LFGMgr.h"
+#include "LfgDiagnostics.h"
 #include "Opcodes.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotMgr.h"
+#include "StallDiagnostics.h"
 #include "World.h"
 #include "WorldPacket.h"
+
+#if __has_include("lfg_expansion_rules.h")
+#include "lfg_expansion_rules.h"
+#endif
 
 using namespace lfg;
 
@@ -107,10 +113,19 @@ uint32 LfgJoinAction::GetRoles()
 
 bool LfgJoinAction::JoinLFG()
 {
+    auto traceJoin = [&](char const* reason)
+    {
+        if (BygdokLfgDiagnostics::Permit("bot-join:" + bot->GetGUID().ToString()))
+            LOG_INFO("server", "BYGDOK_LFG_BOT_JOIN bot={} guid={} level={} class={} reason={}",
+                bot->GetName(), bot->GetGUID().ToString(), bot->GetLevel(), bot->getClass(), reason);
+    };
     // check if already in lfg
     LfgState state = sLFGMgr->GetState(bot->GetGUID());
     if (state != LFG_STATE_NONE)
+    {
+        traceJoin("already-in-lfg");
         return false;
+    }
 
     /*ItemCountByQuality visitor;
     IterateItems(&visitor, ITERATE_ITEMS_IN_EQUIP);
@@ -126,32 +141,56 @@ bool LfgJoinAction::JoinLFG()
 
     std::vector<uint32> dungeons = RandomPlayerbotMgr::instance().LfgDungeons[bot->GetTeamId()];
     if (!dungeons.size())
+    {
+        traceJoin("no-player-dungeon-demand");
         return false;
+    }
 
+    uint32 invalid = 0, levelFiltered = 0, expansionFiltered = 0;
     for (std::vector<uint32>::iterator i = dungeons.begin(); i != dungeons.end(); ++i)
     {
         LFGDungeonEntry const* dungeon = sLFGDungeonStore.LookupEntry(*i);
         if (!dungeon || (dungeon->TypeID != LFG_TYPE_RANDOM && dungeon->TypeID != LFG_TYPE_DUNGEON &&
                          dungeon->TypeID != LFG_TYPE_HEROIC && dungeon->TypeID != LFG_TYPE_RAID))
+        {
+            ++invalid;
             continue;
+        }
 
         auto const& botLevel = bot->GetLevel();
 
-        /*LFG_TYPE_RANDOM on classic is 15-58 so bot over level 25 will never queue*/
-        if ((dungeon->MinLevel && (botLevel < dungeon->MinLevel || botLevel > dungeon->MaxLevel)) ||
+        uint32 minLevel = dungeon->MinLevel;
+        uint32 maxLevel = dungeon->MaxLevel;
+#if __has_include("lfg_expansion_rules.h")
+        if (dungeon->TypeID == LFG_TYPE_RANDOM)
+            LfgExpansion::BotRandomLevelRange(LfgExpansion::GetSettings(), dungeon->ID, minLevel, maxLevel);
+#endif
+        if ((minLevel && (botLevel < minLevel || botLevel > maxLevel)) ||
             (botLevel > dungeon->MinLevel + 10 && dungeon->TypeID == LFG_TYPE_DUNGEON))
+        {
+            ++levelFiltered;
             continue;
+        }
 
         // LFG level ranges run past the expansion cap: Stratholme is 55-65.
         if (!sPlayerbotAIConfig.RandomBotJoinLfgOutleveledExpansion && IsExpansionOutleveled(dungeon, botLevel))
+        {
+            ++expansionFiltered;
             continue;
+        }
 
         selected.push_back(dungeon->ID);
         list.insert(dungeon->ID);
     }
 
     if (!selected.size())
+    {
+        if (BygdokLfgDiagnostics::Permit("bot-join:" + bot->GetGUID().ToString()))
+            LOG_INFO("server", "BYGDOK_LFG_BOT_JOIN bot={} guid={} level={} reason=no-eligible-demand candidates={} invalid={} level_filtered={} expansion_filtered={} requested={}",
+                bot->GetName(), bot->GetGUID().ToString(), bot->GetLevel(), dungeons.size(), invalid,
+                levelFiltered, expansionFiltered, BygdokLfgDiagnostics::Ids(dungeons));
         return false;
+    }
 
     if (list.empty())
         return false;
@@ -162,6 +201,10 @@ bool LfgJoinAction::JoinLFG()
     // check role for console msg
     std::string _roles = "multiple roles";
     uint32 roleMask = GetRoles();
+    if (BygdokLfgDiagnostics::Permit("bot-join:" + bot->GetGUID().ToString()))
+        LOG_INFO("server", "BYGDOK_LFG_BOT_JOIN bot={} guid={} level={} class={} reason=request-enqueued roles={} dungeons={}",
+            bot->GetName(), bot->GetGUID().ToString(), bot->GetLevel(), bot->getClass(), roleMask,
+            BygdokLfgDiagnostics::Ids(list));
     if (roleMask & PLAYER_ROLE_TANK)
         _roles = "TANK";
 
@@ -223,72 +266,74 @@ bool LfgRoleCheckAction::Execute(Event /*event*/)
 bool LfgAcceptAction::Execute(Event event)
 {
     uint32 id = AI_VALUE(uint32, "lfg proposal");
-
-    // Try accept if already stored
-    if (id)
-    {
-        if (bot->IsInCombat() || bot->isDead())
-        {
-            WorldPacket* packet = new WorldPacket(CMSG_LFG_PROPOSAL_RESULT);
-            *packet << id << false;
-            bot->GetSession()->QueuePacket(packet);
-            return true;
-        }
-
-        botAI->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(0);
-        bot->ClearUnitState(UNIT_STATE_ALL_STATE);
-
-        WorldPacket* packet = new WorldPacket(CMSG_LFG_PROPOSAL_RESULT);
-        *packet << id << true;
-        bot->GetSession()->QueuePacket(packet);
-
-        if (RandomPlayerbotMgr::instance().IsRandomBot(bot) && !bot->GetGroup())
-        {
-            RandomPlayerbotMgr::instance().Refresh(bot);
-            botAI->ResetStrategies();
-        }
-
-        botAI->Reset();
-        return true;
-    }
-
-    // If we get the proposal packet, accept immediately
+    bool pending = true;
     if (!event.getPacket().empty())
     {
         WorldPacket p(event.getPacket());
         uint32 dungeonId;
         uint8 state;
         p >> dungeonId >> state >> id;
-
-        if (id)
+        pending = state == LFG_PROPOSAL_INITIATING;
+        if (pending)
         {
-            if (bot->IsInCombat() || bot->isDead())
+            uint32 encounters;
+            uint8 silent, count;
+            p >> encounters >> silent >> count;
+            bool foundSelf = false;
+            for (uint8 i = 0; i < count; ++i)
             {
-                WorldPacket* packet = new WorldPacket(CMSG_LFG_PROPOSAL_RESULT);
-                *packet << id << false;
-                bot->GetSession()->QueuePacket(packet);
-                return true;
+                uint32 role;
+                uint8 self, inDungeon, sameGroup, answered, accepted;
+                p >> role >> self >> inDungeon >> sameGroup >> answered >> accepted;
+                if (self)
+                {
+                    foundSelf = true;
+                    pending = !answered;
+                }
             }
-
-            botAI->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(0);
-            bot->ClearUnitState(UNIT_STATE_ALL_STATE);
-
-            WorldPacket* packet = new WorldPacket(CMSG_LFG_PROPOSAL_RESULT);
-            *packet << id << true;
-            bot->GetSession()->QueuePacket(packet);
-
-            if (RandomPlayerbotMgr::instance().IsRandomBot(bot) && !bot->GetGroup())
-            {
-                RandomPlayerbotMgr::instance().Refresh(bot);
-                botAI->ResetStrategies();
-            }
-
-            botAI->Reset();
-            return true;
+            if (!foundSelf)
+                LOG_ERROR("playerbots", "LFG proposal {} has no self participant for bot {}", id, bot->GetName());
+            pending = pending && foundSelf;
         }
     }
 
-    return false;
+    botAI->GetAiObjectContext()->GetValue<uint32>("lfg proposal")->Set(0);
+    if (!botAI->TryRespondToLfgProposal(id, pending))
+        return false;
+
+    bool accept = !bot->IsInCombat() && !bot->isDead();
+    BygdokDiagnostics::Scope response("bot-lfg-response", BygdokDiagnostics::Enabled() ?
+        "proposal=" + std::to_string(id) + " accept=" + std::to_string(accept) +
+        " combat=" + std::to_string(bot->IsInCombat()) + " dead=" + std::to_string(bot->isDead()) : "");
+    if (BygdokDiagnostics::Enabled())
+        LOG_INFO("server", "BYGDOK_LFG_RESPONSE bot={} proposal={} accept={} combat={} dead={}",
+            bot->GetName(), id, accept, bot->IsInCombat(), bot->isDead());
+    WorldPacket* packet = new WorldPacket(CMSG_LFG_PROPOSAL_RESULT);
+    *packet << id << accept;
+    bot->GetSession()->QueuePacket(packet);
+
+    if (!accept)
+        return true;
+
+    bot->ClearUnitState(UNIT_STATE_ALL_STATE);
+    if (RandomPlayerbotMgr::instance().IsRandomBot(bot) && !bot->GetGroup())
+    {
+        {
+            BygdokDiagnostics::Scope phase("bot-lfg-refresh");
+            // Refresh supplies and health without changing the matched role.
+            RandomPlayerbotMgr::instance().Refresh(bot, false);
+        }
+        {
+            BygdokDiagnostics::Scope phase("bot-lfg-reset-strategies");
+            botAI->ResetStrategies();
+        }
+    }
+
+    {
+        BygdokDiagnostics::Scope phase("bot-lfg-reset");
+        botAI->Reset();
+    }
+    return true;
 }
 
 bool LfgLeaveAction::Execute(Event /*event*/)
@@ -341,47 +386,54 @@ bool LfgTeleportAction::Execute(Event event)
 
 bool LfgJoinAction::isUseful()
 {
+    auto decision = [&](char const* reason, bool useful)
+    {
+        if (BygdokLfgDiagnostics::Permit("bot-lfg-evaluation:" + bot->GetGUID().ToString()))
+            LOG_INFO("server", "BYGDOK_LFG_BOT_EVALUATION bot={} guid={} level={} class={} useful={} reason={}",
+                bot->GetName(), bot->GetGUID().ToString(), bot->GetLevel(), bot->getClass(), useful, reason);
+        return useful;
+    };
     if (!sPlayerbotAIConfig.RandomBotJoinLfg)
     {
         // botAI->ChangeStrategy("-lfg", BOT_STATE_NON_COMBAT);
-        return false;
+        return decision("autoqueue-disabled", false);
     }
 
     if (bot->GetLevel() < 15)
-        return false;
+        return decision("below-level-15", false);
 
     // Don't use for SelfBots (a real player is at the keyboard).
     if (IsSelfBot(bot))
-        return false;
+        return decision("self-bot", false);
 
     if (bot->GetGroup() && bot->GetGroup()->GetLeaderGUID() != bot->GetGUID())
     {
         // botAI->ChangeStrategy("-lfg", BOT_STATE_NON_COMBAT);
-        return false;
+        return decision("not-group-leader", false);
     }
 
     if (bot->IsBeingTeleported())
-        return false;
+        return decision("teleporting", false);
 
     if (bot->InBattleground())
-        return false;
+        return decision("battleground", false);
 
     if (bot->InBattlegroundQueue())
-        return false;
+        return decision("battleground-queue", false);
 
     if (bot->isDead())
-        return false;
+        return decision("dead", false);
 
     if (!RandomPlayerbotMgr::instance().IsRandomBot(bot))
-        return false;
+        return decision("not-random-bot", false);
 
     Map* map = bot->GetMap();
     if (map && map->Instanceable())
-        return false;
+        return decision("instance-map", false);
 
     LfgState state = sLFGMgr->GetState(bot->GetGUID());
     if (state != LFG_STATE_NONE)
-        return false;
+        return decision("already-in-lfg", false);
 
-    return true;
+    return decision("eligible", true);
 }

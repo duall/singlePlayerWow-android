@@ -9,6 +9,85 @@ import org.junit.Test
 
 class RealmConfigInstallerTest {
     @Test
+    fun `maximum player level updates exactly one setting in each config`() {
+        val worldserver = setRealmConfigInteger(
+            "MaxPlayerLevel = 80\nOtherSetting = 1\n",
+            RealmMaxPlayerLevelSettingsStore.WORLD_SERVER_KEY,
+            60
+        )
+        val playerbots = setRealmConfigInteger(
+            "Playerbots.RandomBotMaxLevel = 80\nOtherSetting = 1\n",
+            RealmMaxPlayerLevelSettingsStore.PLAYERBOTS_KEY,
+            60
+        )
+
+        assertTrue(worldserver.contains("MaxPlayerLevel = 60"))
+        assertTrue(playerbots.contains("Playerbots.RandomBotMaxLevel = 60"))
+        assertTrue(worldserver.contains("OtherSetting = 1"))
+        assertTrue(playerbots.contains("OtherSetting = 1"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `maximum player level rejects values above supported cap`() {
+        setRealmConfigInteger(
+            "MaxPlayerLevel = 80",
+            RealmMaxPlayerLevelSettingsStore.WORLD_SERVER_KEY,
+            81
+        )
+    }
+
+    @Test
+    fun `SBA rotation directory is written as an escaped config string`() {
+        val updated = setRealmConfigString(
+            "[worldserver]\nSingleButtonAssistant.RotationDirectory = \"old/path\"\n",
+            "SingleButtonAssistant.RotationDirectory",
+            "/data/realm with space/rotation"
+        )
+
+        assertTrue(updated.contains("SingleButtonAssistant.RotationDirectory = \"/data/realm with space/rotation\""))
+    }
+
+    @Test
+    fun `runtime module regeneration preserves app managed paths and level for normal and portable startup`() {
+        val root = Files.createTempDirectory("realm-runtime-modules").toFile()
+        try {
+            val store = RealmModConfigStore(File(root, "saved")) { mod ->
+                val settings = mod.enableKeys.joinToString("\n") { "$it = 1" }
+                when (mod) {
+                    RealmMods.singleButtonAssistant ->
+                        "$settings\nSingleButtonAssistant.RotationDirectory = \"data/single-button-assistant\"\n"
+                    RealmMods.playerbots -> "$settings\nPlayerbots.RandomBotMaxLevel = 80\n"
+                    else -> settings
+                }
+            }
+            val saved = RealmModConfig.replace(
+                store.load(RealmMods.singleButtonAssistant),
+                mapOf("SingleButtonAssistant.RotationDirectory" to "\"saved/other\"")
+            )
+            store.save(RealmMods.singleButtonAssistant, saved)
+            val runtime = File(root, "runtime")
+            val rotation = File(root, "realm data/single-button-assistant")
+            val portable = mapOf(
+                RealmMods.singleButtonAssistant to "SingleButtonAssistant.RotationDirectory = \"portable/other\""
+            )
+            for (configs in listOf(emptyMap(), portable)) {
+                installRealmModuleConfigs(store, runtime, rotation, 60, configs)
+                val effective = RealmModConfig.values(File(runtime, RealmMods.singleButtonAssistant.configFile).readText())
+                assertEquals("\"${rotation.absolutePath.replace("\\", "\\\\")}\"", effective["SingleButtonAssistant.RotationDirectory"])
+                assertEquals("1", effective["SingleButtonAssistant.Enable"])
+                assertEquals("60", RealmModConfig.values(File(runtime, RealmMods.playerbots.configFile).readText())[
+                    RealmMaxPlayerLevelSettingsStore.PLAYERBOTS_KEY
+                ])
+            }
+            assertEquals("\"saved/other\"", RealmModConfig.values(store.load(RealmMods.singleButtonAssistant))[
+                "SingleButtonAssistant.RotationDirectory"
+            ])
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `SQL replacement removes moved migrations and retired modules without touching realm data`() {
         val root = Files.createTempDirectory("realm-sql-install").toFile()
         try {

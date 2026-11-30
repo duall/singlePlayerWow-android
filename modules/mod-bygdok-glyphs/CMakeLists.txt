@@ -1,0 +1,6 @@
+AC_ADD_SCRIPT("${CMAKE_CURRENT_LIST_DIR}/src/GlyphOfWisdom.cpp")
+AC_ADD_SCRIPT("${CMAKE_CURRENT_LIST_DIR}/src/GlyphOfLight.cpp")
+AC_ADD_SCRIPT("${CMAKE_CURRENT_LIST_DIR}/src/GlyphOfDivineProtector.cpp")
+AC_ADD_SCRIPT("${CMAKE_CURRENT_LIST_DIR}/src/GlyphBalance.cpp")
+AC_ADD_SCRIPT("${CMAKE_CURRENT_LIST_DIR}/src/GlyphVendor.cpp")
+AC_ADD_SCRIPT("${CMAKE_CURRENT_LIST_DIR}/src/bygdok_glyphs_loader.cpp")

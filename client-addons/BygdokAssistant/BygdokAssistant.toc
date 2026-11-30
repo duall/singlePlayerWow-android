@@ -1,6 +1,6 @@
 ## Interface: 30300
 ## Title: Bygdok Single Button Assistant
-## Notes: Sends a single-button Retribution Paladin rotation request to the realm.
+## Notes: Displays server-selected single-button rotation recommendations.
 ## SavedVariablesPerCharacter: BygdokAssistantSettings
 
 BygdokAssistant.lua

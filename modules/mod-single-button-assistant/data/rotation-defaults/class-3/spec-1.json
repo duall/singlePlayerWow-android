@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "classId": 3,
+  "specialisationIndex": 1,
+  "profiles": [
+    {
+      "id": "starter-class-3-spec-1",
+      "name": "Marksmanship Hunter starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "chimera-shot-1-single",
+            "spellId": 53209,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "aimed-shot-2-single",
+            "spellId": 19434,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "arcane-shot-3-single",
+            "spellId": 3044,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "steady-shot-4-single",
+            "spellId": 34120,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "kill-shot-5-single",
+            "spellId": 53351,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "multi-shot-1-cleave",
+            "spellId": 2643,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "chimera-shot-2-cleave",
+            "spellId": 53209,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "steady-shot-3-cleave",
+            "spellId": 34120,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "multi-shot-1-aoe",
+            "spellId": 2643,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "chimera-shot-2-aoe",
+            "spellId": 53209,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "steady-shot-3-aoe",
+            "spellId": 34120,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

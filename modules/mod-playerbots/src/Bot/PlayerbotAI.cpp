@@ -51,6 +51,7 @@
 #include "SocialMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
+#include "StallDiagnostics.h"
 #include "Transport.h"
 #include "Unit.h"
 #include "UpdateTime.h"
@@ -95,13 +96,15 @@ uint32 PlayerbotChatHandler::extractQuestId(std::string const str)
 
 void PacketHandlingHelper::AddHandler(uint16 opcode, std::string const handler) { handlers[opcode] = handler; }
 
-void PacketHandlingHelper::Handle(ExternalEventHelper& helper)
+void PacketHandlingHelper::Handle(ExternalEventHelper& helper, Player* bot)
 {
     while (!queue.empty())
     {
         WorldPacket packet = queue.top();
         queue.pop(); // remove first so handling can't modify the queue while we're using it
 
+        if (packet.GetOpcode() == SMSG_GROUP_INVITE && bot && BygdokDiagnostics::Enabled())
+            LOG_INFO("server", "BYGDOK_INVITE stage=dispatch bot={} guid={}", bot->GetName(), bot->GetGUID().ToString());
         helper.HandlePacket(handlers, packet);
     }
 }
@@ -233,6 +236,7 @@ PlayerbotAI::PlayerbotAI(Player* bot)
     // SMSG_QUESTUPDATE_ADD_ITEM no longer used
     // botOutgoingPacketHandlers.AddHandler(SMSG_QUESTUPDATE_ADD_ITEM, "quest update add item");
     botOutgoingPacketHandlers.AddHandler(SMSG_QUEST_CONFIRM_ACCEPT, "confirm quest");
+    chatDiagnostics.Register(bot->GetGUID().GetCounter());
 }
 
 PlayerbotAI::~PlayerbotAI()
@@ -263,6 +267,9 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
         bot->GetSession()->IsLoggingOut() || bot->IsDuringRemoveFromWorld())
         return;
 
+    BygdokDiagnostics::Scope diagnostic("bot-ai-update", BygdokDiagnostics::Enabled() ?
+        "bot=" + bot->GetName() + " guid=" + bot->GetGUID().ToString() +
+        " alive=" + std::to_string(bot->IsAlive()) + " minimal=" + std::to_string(minimal) : "");
     // Bots send no movement opcodes, so m_lastFallZ stays frozen and Player::IsFalling() (a Z test
     // against it) blocks LFG teleports. Unit::IsFalling() is the flag test, so real falls keep theirs.
     if (!bot->Unit::IsFalling())
@@ -282,7 +289,10 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
             bot->SetPower(bot->getPowerType(), bot->GetMaxPower(bot->getPowerType()));
     }
 
-    AllowActivity();
+    {
+        BygdokDiagnostics::Scope activityDiagnostic("bot-activity-check");
+        AllowActivity();
+    }
 
     // Wake up if combat state changed (unless casting).
     bool isCasting = bot->IsNonMeleeSpellCast(true);
@@ -308,8 +318,11 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     }
 
     bool doMinimalReaction = minimal || !AllowActivity(REACT_ACTIVITY);
-    if (UpdateAIReaction(elapsed, doMinimalReaction, !bot->IsInFlight()))
-        return;
+    {
+        BygdokDiagnostics::Scope reactionDiagnostic("bot-reaction-update");
+        if (UpdateAIReaction(elapsed, doMinimalReaction, !bot->IsInFlight()))
+            return;
+    }
 
     if (!CanUpdateAI())
         return;
@@ -422,6 +435,7 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
 
     if (!nextTransportCheck)
     {
+        BygdokDiagnostics::Scope transportDiagnostic("bot-transport-check");
         nextTransportCheck = 1000;
         Transport* newTransport = bot->GetMap()->GetTransportForPos(bot->GetPhaseMask(), bot->GetPositionX(),
                                                                     bot->GetPositionY(), bot->GetPositionZ(), bot);
@@ -441,7 +455,10 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     }
 
     // Update the bot's group status (moved to helper function)
-    UpdateAIGroupMaster();
+    {
+        BygdokDiagnostics::Scope masterDiagnostic("bot-group-master");
+        UpdateAIGroupMaster();
+    }
 
     // Update internal AI
     UpdateAIInternal(elapsed, minimal);
@@ -560,10 +577,12 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
     if (!bot->GetMap())
         return; // instances are created and destroyed on demand
 
+    BygdokDiagnostics::Scope diagnostic("bot-ai-internal");
     // Only build the metric name when the profiler is enabled; start() returns nullptr otherwise.
     PerfMonitorOperation* pmo = nullptr;
     if (sPerfMonitor.IsEnabled())
     {
+        BygdokDiagnostics::Scope phase("bot-profiler-start");
         std::string const mapString = WorldPosition(bot).isOverworld() ? std::to_string(bot->GetMapId()) : "I";
         pmo = sPerfMonitor.start(PERF_MON_TOTAL, "PlayerbotAI::UpdateAIInternal " + mapString);
     }
@@ -571,24 +590,48 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
     ExternalEventHelper helper(aiObjectContext);
 
     // chat replies
-    for (auto it = chatReplies.begin(); it != chatReplies.end();)
     {
-        time_t checkTime = it->m_time;
-        if (checkTime && time(0) < checkTime)
+        chatDiagnostics.Report(bot->GetName(), chatReplies.size());
+        BygdokDiagnostics::Scope phase("bot-chat-replies", BygdokDiagnostics::Enabled() ?
+            "pending=" + std::to_string(chatReplies.size()) : "");
+        bool const traceChat = BygdokDiagnostics::Enabled();
+        uint64 visited = 0, future = 0, removed = 0;
+        for (auto it = chatReplies.begin(); it != chatReplies.end();)
         {
-            ++it;
-            continue;
-        }
+            if (traceChat)
+                ++visited;
+            time_t checkTime = it->m_time;
+            if (checkTime && time(0) < checkTime)
+            {
+                if (traceChat)
+                    ++future;
+                ++it;
+                continue;
+            }
 
-        ChatReplyAction::ChatReplyDo(bot, it->m_type, it->m_guid1, it->m_msg, it->m_chanName, it->m_name);
-        it = chatReplies.erase(it);
+            BygdokDiagnostics::Scope reply("bot-chat-reply-dispatch", traceChat ?
+                "sender=" + std::to_string(it->m_guid1) + " type=" + std::to_string(it->m_type) +
+                " channel=" + BygdokChatDiagnostics::Label(it->m_chanName) +
+                " text_hash=" + std::to_string(BygdokChatDiagnostics::Fingerprint(it->m_msg)) +
+                " overdue_s=" + std::to_string(checkTime ? time(nullptr) - checkTime : 0) : "");
+            ChatReplyAction::ChatReplyDo(bot, it->m_type, it->m_guid1, it->m_msg, it->m_chanName, it->m_name);
+            it = chatReplies.erase(it);
+            if (traceChat)
+                ++removed;
+        }
+        chatDiagnostics.Processed(visited, future, removed);
     }
 
-    HandleCommands();
+    {
+        BygdokDiagnostics::Scope phase("bot-chat-commands", BygdokDiagnostics::Enabled() ?
+            "pending=" + std::to_string(chatCommands.size()) : "");
+        HandleCommands();
+    }
 
     // logout if logout timer is ready or if instant logout is possible
     if (bot->GetSession()->IsLoggingOut())
     {
+        BygdokDiagnostics::Scope phase("bot-logout");
         WorldSession* botWorldSessionPtr = bot->GetSession();
         bool logout = botWorldSessionPtr->ShouldLogOut(time(nullptr));
 
@@ -629,14 +672,26 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
         return;
     }
 
-    botOutgoingPacketHandlers.Handle(helper);
-    masterIncomingPacketHandlers.Handle(helper);
-    masterOutgoingPacketHandlers.Handle(helper);
+    {
+        BygdokDiagnostics::Scope packetDiagnostic("bot-outgoing-packets");
+        botOutgoingPacketHandlers.Handle(helper, bot);
+    }
+    {
+        BygdokDiagnostics::Scope phase("bot-master-incoming-packets");
+        masterIncomingPacketHandlers.Handle(helper);
+    }
+    {
+        BygdokDiagnostics::Scope phase("bot-master-outgoing-packets");
+        masterOutgoingPacketHandlers.Handle(helper);
+    }
 
     DoNextAction(minimal);
 
     if (pmo)
+    {
+        BygdokDiagnostics::Scope phase("bot-profiler-finish");
         pmo->finish();
+    }
 }
 
 void PlayerbotAI::HandleCommands()
@@ -1215,12 +1270,24 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
 
 void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
 {
+    bool const traceInvite = packet.GetOpcode() == SMSG_GROUP_INVITE && BygdokDiagnostics::Enabled();
     if (packet.empty())
+    {
+        if (traceInvite)
+            LOG_INFO("server", "BYGDOK_INVITE stage=dropped reason=empty-packet");
         return;
+    }
 
     if (!bot || !bot->IsInWorld() || bot->IsDuringRemoveFromWorld())
+    {
+        if (traceInvite)
+            LOG_INFO("server", "BYGDOK_INVITE stage=dropped reason=invalid-bot bot={}", bot ? bot->GetName() : "(null)");
         return;
+    }
 
+    if (traceInvite)
+        LOG_INFO("server", "BYGDOK_INVITE stage=queued bot={} guid={} teleporting={} delay_ms={}",
+            bot->GetName(), bot->GetGUID().ToString(), bot->IsBeingTeleported(), nextAICheckDelay);
     switch (packet.GetOpcode())
     {
         case SMSG_SPELL_FAILURE:
@@ -1314,6 +1381,7 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
                         return;
                 }
 
+                chatDiagnostics.Received(msgtype);
                 if (chanName == "World")
                     return;
 
@@ -1325,12 +1393,14 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
                     bool isFromFreeBot = false;
                     sCharacterCache->GetCharacterNameByGuid(guid1, name);
                     uint32 accountId = sCharacterCache->GetCharacterAccountIdByGuid(guid1);
-                    isFromFreeBot = sPlayerbotAIConfig.IsInRandomAccountList(accountId);
+                    bool const isFromRandomAccount = sPlayerbotAIConfig.IsInRandomAccountList(accountId);
+                    isFromFreeBot = isFromRandomAccount ||
+                        BygdokChatDiagnostics::Identities::Instance().Contains(guid1.GetCounter());
                     bool isMentioned = message.find(bot->GetName()) != std::string::npos;
 
                     // ChatChannelSource chatChannelSource = GetChatChannelSource(bot, msgtype, chanName);
 
-                    // random bot speaks, chat CD
+                    // AI-controlled speakers share bot chat limits regardless of account type.
                     if (isFromFreeBot && isPaused)
                         return;
 
@@ -1376,7 +1446,8 @@ void PlayerbotAI::HandleBotOutgoingPacket(WorldPacket const& packet)
 
                     QueueChatResponse(ChatQueuedReply{msgtype, guid1.GetCounter(), guid2.GetCounter(), message,
                                                       chanName, name,
-                                                      time(nullptr) + urand(inCombat ? 10 : 5, inCombat ? 25 : 15)});
+                                                      time(nullptr) + urand(inCombat ? 10 : 5, inCombat ? 25 : 15)},
+                                                      accountId, isFromRandomAccount);
                     GetAiObjectContext()->GetValue<time_t>("last said", "chat")->Set(time(0) + urand(5, 25));
                     return;
                 }
@@ -1581,62 +1652,70 @@ void PlayerbotAI::ChangeEngineOnNonCombat()
 
 void PlayerbotAI::DoNextAction(bool min)
 {
-    if (!bot->IsInWorld() || bot->IsBeingTeleported() || (GetMaster() && GetMaster()->IsBeingTeleported()))
+    bool minimal;
     {
-        SetNextCheckDelay(sPlayerbotAIConfig.GlobalCoolDown);
-        return;
-    }
-
-    // Change engine if just died
-    bool isBotAlive = bot->IsAlive();
-    if (currentEngine != engines[BOT_STATE_DEAD] && !isBotAlive)
-    {
-        // Death Count to prevent skeleton piles
-        // Player* master = GetMaster();  // warning here - whipowill
-        if (!IsRealPlayer(master) && !bot->InBattleground())
+        BygdokDiagnostics::Scope phase("bot-next-action-preparation");
+        if (!bot->IsInWorld() || bot->IsBeingTeleported() || (GetMaster() && GetMaster()->IsBeingTeleported()))
         {
-            uint32 dCount = aiObjectContext->GetValue<uint32>("death count")->Get();
-            aiObjectContext->GetValue<uint32>("death count")->Set(++dCount);
+            SetNextCheckDelay(sPlayerbotAIConfig.GlobalCoolDown);
+            return;
         }
 
-        aiObjectContext->GetValue<Unit*>("current target")->Set(nullptr);
-        aiObjectContext->GetValue<Unit*>("enemy player target")->Set(nullptr);
-        aiObjectContext->GetValue<ObjectGuid>("pull target")->Set(ObjectGuid::Empty);
-        aiObjectContext->GetValue<ObjectGuid>("pull strategy target")->Set(ObjectGuid::Empty);
-        aiObjectContext->GetValue<LootObject>("loot target")->Set(LootObject());
-
-        // The dead engine has no battleground strategy, so its "dead" trigger cannot reset this route.
-        if (Battleground* bg = bot->GetBattleground())
-            if (bg->GetBgTypeID(true) == BATTLEGROUND_WS)
-                aiObjectContext->GetValue<WsgRouteState>("wsg route")->Reset();
-
-        ChangeEngine(BOT_STATE_DEAD);
-        return;
-    }
-
-    // Change engine if just ressed (no movement update when rooted)
-    if (currentEngine == engines[BOT_STATE_DEAD] && isBotAlive && !bot->IsRooted())
-    {
-        bot->SendMovementFlagUpdate();
-
-        ChangeEngine(BOT_STATE_NON_COMBAT);
-        return;
-    }
-
-    // Clear targets if in combat but sticking with old data
-    if (currentEngine == engines[BOT_STATE_NON_COMBAT] && bot->IsInCombat())
-    {
-        Unit* currentTarget = aiObjectContext->GetValue<Unit*>("current target")->Get();
-        if (currentTarget != nullptr)
+        // Change engine if just died
+        bool isBotAlive = bot->IsAlive();
+        if (currentEngine != engines[BOT_STATE_DEAD] && !isBotAlive)
         {
+            // Death Count to prevent skeleton piles
+            // Player* master = GetMaster();  // warning here - whipowill
+            if (!IsRealPlayer(master) && !bot->InBattleground())
+            {
+                uint32 dCount = aiObjectContext->GetValue<uint32>("death count")->Get();
+                aiObjectContext->GetValue<uint32>("death count")->Set(++dCount);
+            }
+
             aiObjectContext->GetValue<Unit*>("current target")->Set(nullptr);
+            aiObjectContext->GetValue<Unit*>("enemy player target")->Set(nullptr);
+            aiObjectContext->GetValue<ObjectGuid>("pull target")->Set(ObjectGuid::Empty);
+            aiObjectContext->GetValue<ObjectGuid>("pull strategy target")->Set(ObjectGuid::Empty);
+            aiObjectContext->GetValue<LootObject>("loot target")->Set(LootObject());
+
+            // The dead engine has no battleground strategy, so its "dead" trigger cannot reset this route.
+            if (Battleground* bg = bot->GetBattleground())
+                if (bg->GetBgTypeID(true) == BATTLEGROUND_WS)
+                    aiObjectContext->GetValue<WsgRouteState>("wsg route")->Reset();
+
+            ChangeEngine(BOT_STATE_DEAD);
+            return;
+        }
+
+        // Change engine if just ressed (no movement update when rooted)
+        if (currentEngine == engines[BOT_STATE_DEAD] && isBotAlive && !bot->IsRooted())
+        {
+            bot->SendMovementFlagUpdate();
+
+            ChangeEngine(BOT_STATE_NON_COMBAT);
+            return;
+        }
+
+        // Clear targets if in combat but sticking with old data
+        if (currentEngine == engines[BOT_STATE_NON_COMBAT] && bot->IsInCombat())
+        {
+            Unit* currentTarget = aiObjectContext->GetValue<Unit*>("current target")->Get();
+            if (currentTarget != nullptr)
+            {
+                aiObjectContext->GetValue<Unit*>("current target")->Set(nullptr);
+            }
+        }
+
+        {
+            BygdokDiagnostics::Scope activity("bot-next-action-activity");
+            minimal = !this->AllowActivity();
         }
     }
-
-    bool minimal = !this->AllowActivity();
 
     currentEngine->DoNextAction(nullptr, 0, (minimal || min));
 
+    BygdokDiagnostics::Scope cleanup("bot-next-action-cleanup");
     if (minimal)
     {
         if (!bot->isAFK() && !bot->InBattleground() && !HasGameClientMaster())
@@ -1677,6 +1756,30 @@ void PlayerbotAI::DoNextAction(bool min)
         bot->RemoveAurasByType(SPELL_AURA_MOD_INCREASE_MOUNTED_SPEED);
         bot->RemoveAurasByType(SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED);
     }
+}
+
+bool PlayerbotAI::TryRespondToLfgProposal(uint32 id, bool pending)
+{
+    if (!id || id < lastLfgProposalId)
+        return false;
+
+    if (id > lastLfgProposalId)
+    {
+        lastLfgProposalId = id;
+        lastLfgProposalAnswered = false;
+    }
+
+    if (!pending)
+    {
+        lastLfgProposalAnswered = true;
+        return false;
+    }
+
+    if (lastLfgProposalAnswered)
+        return false;
+
+    lastLfgProposalAnswered = true;
+    return true;
 }
 
 void PlayerbotAI::ReInitCurrentEngine()
@@ -6285,7 +6388,12 @@ bool PlayerbotAI::IsInRealGuild()
     return PlayerbotGuildMgr::instance().IsRealGuild(bot->GetGuildId());
 }
 
-void PlayerbotAI::QueueChatResponse(const ChatQueuedReply chatReply) { chatReplies.push_back(std::move(chatReply)); }
+void PlayerbotAI::QueueChatResponse(const ChatQueuedReply chatReply, uint32 senderAccount, bool randomAccount)
+{
+    chatDiagnostics.Queued(chatReply.m_type, chatReply.m_guid1, senderAccount, randomAccount,
+        chatReply.m_name, chatReply.m_chanName, chatReply.m_msg, chatReply.m_time);
+    chatReplies.push_back(std::move(chatReply));
+}
 
 bool PlayerbotAI::EqualLowercaseName(std::string s1, std::string s2)
 {

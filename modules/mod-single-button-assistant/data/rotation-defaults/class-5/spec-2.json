@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "classId": 5,
+  "specialisationIndex": 2,
+  "profiles": [
+    {
+      "id": "starter-class-5-spec-2",
+      "name": "Shadow Priest starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "mind-blast-1-single",
+            "spellId": 8092,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shadow-word--pain-2-single",
+            "spellId": 589,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "devouring-plague-3-single",
+            "spellId": 48300,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "mind-flay-4-single",
+            "spellId": 15407,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shadow-word--death-5-single",
+            "spellId": 32379,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "mind-blast-1-cleave",
+            "spellId": 8092,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "mind-flay-2-cleave",
+            "spellId": 15407,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shadow-word--pain-3-cleave",
+            "spellId": 589,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "mind-blast-1-aoe",
+            "spellId": 8092,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "mind-flay-2-aoe",
+            "spellId": 15407,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shadow-word--pain-3-aoe",
+            "spellId": 589,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

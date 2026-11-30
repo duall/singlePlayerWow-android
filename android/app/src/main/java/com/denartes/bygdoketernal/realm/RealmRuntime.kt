@@ -93,6 +93,59 @@ class RealmNetworkSettingsStore(context: Context) {
     }
 }
 
+class RealmMaxPlayerLevelSettingsStore(private val context: Context) {
+    private val paths = RealmPaths(context)
+    private val moduleConfigs = realmModConfigStore(context)
+    private val worldserverLevel = Regex("""^\s*${WORLD_SERVER_KEY}\s*=\s*"?(\d+)"?\s*(?:#.*)?$""")
+
+    fun load(): Int {
+        val text = if (paths.worldserverConf.isFile) {
+            paths.worldserverConf.readText()
+        } else {
+            context.assets.open("worldserver.conf").bufferedReader().use { it.readText() }
+        }
+        val values = text.lineSequence().mapNotNull { line ->
+            worldserverLevel.matchEntire(line)?.groupValues?.get(1)?.toIntOrNull()
+        }.toList()
+        check(values.size == 1) { "Expected exactly one $WORLD_SERVER_KEY setting, found ${values.size}" }
+        val level = values.single()
+        require(level in MIN_PLAYER_LEVEL..MAX_PLAYER_LEVEL) {
+            "$WORLD_SERVER_KEY must be between $MIN_PLAYER_LEVEL and $MAX_PLAYER_LEVEL"
+        }
+        return level
+    }
+
+    fun save(level: Int) {
+        require(level in MIN_PLAYER_LEVEL..MAX_PLAYER_LEVEL) {
+            "Maximum player level must be between $MIN_PLAYER_LEVEL and $MAX_PLAYER_LEVEL"
+        }
+        check(paths.etcDir.isDirectory || paths.etcDir.mkdirs()) {
+            "Could not create realm configuration directory"
+        }
+        val worldserverText = if (paths.worldserverConf.isFile) {
+            paths.worldserverConf.readText()
+        } else {
+            "$WORLD_SERVER_KEY = $DEFAULT_MAX_PLAYER_LEVEL\n"
+        }
+        paths.worldserverConf.writeText(setRealmConfigInteger(worldserverText, WORLD_SERVER_KEY, level))
+
+        val playerbots = moduleConfigs.load(RealmMods.playerbots)
+        moduleConfigs.save(
+            RealmMods.playerbots,
+            RealmModConfig.replace(playerbots, mapOf(PLAYERBOTS_KEY to level.toString()))
+        )
+    }
+
+    companion object {
+        const val DEFAULT_MAX_PLAYER_LEVEL = 60
+        const val MIN_PLAYER_LEVEL = 1
+        const val MAX_PLAYER_LEVEL = 80
+        const val WORLD_SERVER_KEY = "MaxPlayerLevel"
+        const val PLAYERBOTS_KEY = "Playerbots.RandomBotMaxLevel"
+
+    }
+}
+
 class RealmSetupStore(context: Context) {
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 

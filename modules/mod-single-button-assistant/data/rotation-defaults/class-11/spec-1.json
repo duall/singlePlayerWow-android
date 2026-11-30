@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "classId": 11,
+  "specialisationIndex": 1,
+  "profiles": [
+    {
+      "id": "starter-class-11-spec-1",
+      "name": "Feral Druid starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "mangle-1-single",
+            "spellId": 33876,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "rake-2-single",
+            "spellId": 1822,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "rip-3-single",
+            "spellId": 1079,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shred-4-single",
+            "spellId": 5221,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "ferocious-bite-5-single",
+            "spellId": 22568,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "swipe-1-cleave",
+            "spellId": 779,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "mangle-2-cleave",
+            "spellId": 33876,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shred-3-cleave",
+            "spellId": 5221,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "swipe-1-aoe",
+            "spellId": 779,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "mangle-2-aoe",
+            "spellId": 33876,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shred-3-aoe",
+            "spellId": 5221,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

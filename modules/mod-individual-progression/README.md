@@ -21,6 +21,10 @@ For a complete list of changes, please see [here](https://github.com/ZhengPeiRu2
 
 Options are provided that allow changes to the player experience, based on preference. Please see the config file.
 
+When `IndividualProgression.EnforceGroupRules` is enabled, invitations between
+characters at different progression stages are rejected and the inviter receives
+a message. Disabling the setting allows mixed-stage groups.
+
 ## How to Install
 Please see [How to Install](https://github.com/ZhengPeiRu21/mod-individual-progression/wiki/How-to-Install)
 

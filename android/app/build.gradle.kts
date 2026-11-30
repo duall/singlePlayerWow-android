@@ -92,6 +92,7 @@ val repoModuleConfigDirs = file("../../modules").listFiles()
 tasks.register("stageModuleConfigTemplates") {
     repoModuleConfigDirs.forEach { inputs.dir(it) }
     inputs.dir(file("../../configs/modules"))
+    inputs.dir(file("../../modules/mod-single-button-assistant/data/rotation-defaults"))
     outputs.dir(generatedModuleConfigAssetsDir)
 
     doLast {
@@ -108,6 +109,13 @@ tasks.register("stageModuleConfigTemplates") {
                     template.copyTo(File(modulesAssetDir, template.name), overwrite = true)
                 }
             }
+
+            val rotationDefaults = file("../../modules/mod-single-button-assistant/data/rotation-defaults")
+            check(rotationDefaults.isDirectory) { "SBA default rotation profiles are missing" }
+            rotationDefaults.copyRecursively(
+                generatedModuleConfigAssetsDir.get().file("single-button-assistant/defaults").asFile,
+                overwrite = true
+            )
         }
     }
 }

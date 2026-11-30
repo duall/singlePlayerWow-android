@@ -971,7 +971,10 @@ class RealmForegroundService : Service() {
         }
         worldserverProcess = null
 
-        realmModConfigStore(this).install(paths.modulesConfigDir, portableModuleConfigs)
+        installRealmModuleConfigs(
+            realmModConfigStore(this), paths.modulesConfigDir, paths.sbaRotationDir,
+            RealmMaxPlayerLevelSettingsStore(this).load(), portableModuleConfigs
+        )
         if (startAiBridge) {
             startLlmChatter()
         } else {

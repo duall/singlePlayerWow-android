@@ -7,6 +7,7 @@ import java.io.File
 class RealmPaths(context: Context) {
     val root: File = File(context.filesDir, "realm")
     val dataDir: File = File(root, "data")
+    val sbaRotationDir: File = File(dataDir, "single-button-assistant")
     val clientDataDir: File = File(root, "client-data")
     val etcDir: File = File(root, "etc")
     val binDir: File = File(root, "bin")
@@ -24,7 +25,7 @@ class RealmPaths(context: Context) {
     val nativeLibraryDir: String = context.applicationInfo.nativeLibraryDir
 
     fun ensureDirectories() {
-        for (dir in listOf(root, dataDir, clientDataDir, etcDir, binDir, modulesConfigDir, logsDir, sqlDir, mariadbBaseDir, mariadbLibDir)) {
+        for (dir in listOf(root, dataDir, sbaRotationDir, clientDataDir, etcDir, binDir, modulesConfigDir, logsDir, sqlDir, mariadbBaseDir, mariadbLibDir)) {
             dir.mkdirs()
         }
     }

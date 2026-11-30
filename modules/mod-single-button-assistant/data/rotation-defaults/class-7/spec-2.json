@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "classId": 7,
+  "specialisationIndex": 2,
+  "profiles": [
+    {
+      "id": "starter-class-7-spec-2",
+      "name": "Restoration Shaman starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "lightning-bolt-1-single",
+            "spellId": 403,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "earth-shock-2-single",
+            "spellId": 8042,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "chain-lightning-3-single",
+            "spellId": 421,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "flame-shock-4-single",
+            "spellId": 8050,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "chain-lightning-1-cleave",
+            "spellId": 421,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "lightning-bolt-2-cleave",
+            "spellId": 403,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "earth-shock-3-cleave",
+            "spellId": 8042,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "chain-lightning-1-aoe",
+            "spellId": 421,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "lightning-bolt-2-aoe",
+            "spellId": 403,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "earth-shock-3-aoe",
+            "spellId": 8042,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

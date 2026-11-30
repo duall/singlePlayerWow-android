@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "classId": 2,
+  "specialisationIndex": 0,
+  "profiles": [
+    {
+      "id": "starter-class-2-spec-0",
+      "name": "Holy Paladin starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "holy-shock-1-single",
+            "spellId": 20473,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "judgement-2-single",
+            "spellId": 20271,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "holy-wrath-3-single",
+            "spellId": 2812,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "consecration-4-single",
+            "spellId": 26573,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "holy-wrath-1-cleave",
+            "spellId": 2812,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "consecration-2-cleave",
+            "spellId": 26573,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "judgement-3-cleave",
+            "spellId": 20271,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "holy-wrath-1-aoe",
+            "spellId": 2812,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "consecration-2-aoe",
+            "spellId": 26573,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "judgement-3-aoe",
+            "spellId": 20271,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}

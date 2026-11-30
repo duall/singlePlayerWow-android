@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bygdok.eternal/sba/rotation.schema.json",
+  "title": "Bygdok Single Button Assistant rotation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "classId", "specialisationIndex", "profiles"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "revision": { "type": "string", "maxLength": 128 },
+    "classId": { "type": "integer", "minimum": 1, "maximum": 255 },
+    "specialisationIndex": { "type": "integer", "minimum": 0, "maximum": 2 },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/profile" }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_.-]+$"
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["operator", "rules"],
+          "properties": {
+            "operator": { "enum": ["AND", "OR"] },
+            "rules": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/condition" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "enum": ["auraPresent", "auraStacks", "auraCharges", "auraRemaining", "cooldownRemaining", "isCasting", "isChanneling", "isHostile", "isMoving", "targetCreatureType", "targetDistance", "targetInMeleeRange", "targetInFront", "targetBehind", "targetExists", "targetValid", "itemEquipped", "itemSetBonus", "weaponSubclass", "glyphEquipped", "spellLearned", "lastSuccessfulCast", "timeSinceSuccessfulCast", "combatDuration", "talentLearned", "talentRank", "healthPercent", "health", "missingHealth", "maxHealth", "resource", "missingResource", "maxResource", "resourcePercent", "shapeshiftForm", "level", "classId", "specialisationIndex", "enemyCount", "comboPoints", "inCombat", "petAlive", "petPresent"] },
+            "subject": { "enum": ["self", "currentTarget", "pet"] },
+            "spellId": { "type": "integer", "minimum": 1 },
+            "glyphId": { "type": "integer", "minimum": 1 },
+            "itemId": { "type": "integer", "minimum": 1 },
+            "itemSetId": { "type": "integer", "minimum": 1 },
+            "talentId": { "type": "integer", "minimum": 1 },
+            "operator": { "enum": ["present", "absent", "true", "false", "==", "!=", ">", ">=", "<", "<="] },
+            "value": { "type": "number" }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "type": { "const": "talentRank" } } },
+              "then": { "required": ["talentId"] }
+            },
+            {
+              "if": { "properties": { "type": { "const": "itemSetBonus" } } },
+              "then": { "required": ["itemSetId"] }
+            },
+            {
+              "if": { "properties": { "type": { "const": "itemEquipped" } } },
+              "then": { "required": ["itemId"] }
+            },
+            {
+              "if": { "properties": { "type": { "const": "glyphEquipped" } } },
+              "then": { "required": ["glyphId"] }
+            },
+            {
+              "if": { "properties": { "type": { "enum": ["auraPresent", "auraStacks", "auraCharges", "auraRemaining", "cooldownRemaining", "spellLearned", "lastSuccessfulCast", "timeSinceSuccessfulCast", "talentLearned"] } } },
+              "then": { "required": ["spellId"] }
+            },
+            {
+              "if": { "properties": { "type": { "enum": ["healthPercent", "health", "missingHealth", "maxHealth", "resource", "missingResource", "maxResource", "resourcePercent", "auraStacks", "auraCharges", "auraRemaining", "cooldownRemaining", "timeSinceSuccessfulCast", "combatDuration", "talentRank", "weaponSubclass", "targetCreatureType", "targetDistance", "shapeshiftForm", "level", "classId", "specialisationIndex", "enemyCount", "comboPoints"] } } },
+              "then": { "required": ["operator", "value"] }
+            },
+            {
+              "if": { "properties": { "type": { "const": "comboPoints" } } },
+              "then": { "properties": { "subject": { "const": "self" }, "value": { "type": "integer", "minimum": 0, "maximum": 5 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "enemyCount" } } },
+              "then": {
+                "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 } }
+              }
+            },
+            {
+              "if": { "properties": { "type": { "enum": ["inCombat", "isCasting", "isChanneling", "isHostile", "isMoving", "targetInMeleeRange", "targetInFront", "targetBehind", "targetExists", "targetValid", "petAlive", "petPresent"] } } },
+              "then": {
+                "required": ["operator"],
+                "properties": { "operator": { "enum": ["true", "false"] } }
+              }
+            },
+            {
+              "if": { "properties": { "type": { "const": "health" } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 } } }
+            },
+            {
+              "if": { "properties": { "type": { "enum": ["missingHealth", "missingResource"] } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "maxHealth" } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "resource" } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "maxResource" } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "resourcePercent" } } },
+              "then": { "properties": { "value": { "type": "number", "minimum": 0, "maximum": 100 } } }
+            },
+            {
+              "if": { "properties": { "type": { "enum": ["auraStacks", "auraCharges"] } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 255 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "targetCreatureType" } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 255 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "targetDistance" } } },
+              "then": { "properties": { "value": { "type": "number", "minimum": 0, "maximum": 100 } } }
+            },
+            {
+              "if": { "properties": { "type": { "enum": ["auraRemaining", "cooldownRemaining", "timeSinceSuccessfulCast", "combatDuration"] } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "talentRank" } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 5 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "shapeshiftForm" } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 255 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "classId" } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 1, "maximum": 255 } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "specialisationIndex" } } },
+              "then": { "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 2 } } }
+            },
+            {
+              "if": { "properties": { "type": { "enum": ["itemEquipped", "itemSetBonus", "glyphEquipped", "spellLearned", "lastSuccessfulCast", "timeSinceSuccessfulCast", "combatDuration", "talentLearned", "talentRank", "cooldownRemaining", "shapeshiftForm", "level", "classId", "specialisationIndex", "enemyCount"] } } },
+              "then": { "properties": { "subject": { "const": "self" } } }
+            },
+            {
+              "if": { "properties": { "type": { "enum": ["isHostile", "targetCreatureType", "targetDistance", "targetInMeleeRange", "targetInFront", "targetBehind", "targetExists", "targetValid"] } } },
+              "then": { "properties": { "subject": { "const": "currentTarget" } } }
+            },
+            {
+              "if": { "properties": { "type": { "const": "weaponSubclass" } } },
+              "then": { "properties": { "subject": { "const": "self" }, "value": { "type": "integer", "minimum": 0, "maximum": 255 } } }
+            },
+            {
+              "if": { "properties": { "type": { "enum": ["petAlive", "petPresent"] } } },
+              "then": { "not": { "required": ["subject"] } }
+            }
+          ]
+        }
+      ]
+    },
+    "ability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "spellId"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "spellId": { "type": "integer", "minimum": 1 },
+        "enabled": { "type": "boolean" },
+        "rankSelection": { "enum": ["highestLearned", "explicit"] },
+        "explicitRank": { "type": "integer", "minimum": 1 },
+        "target": { "enum": ["currentTarget", "self", "pet"] },
+        "conditions": { "$ref": "#/$defs/condition" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "rankSelection": { "const": "explicit" } } },
+          "then": { "required": ["explicitRank"] }
+        }
+      ]
+    },
+    "rotationStacks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["singleTarget", "cleave", "aoe"],
+      "properties": {
+        "singleTarget": { "type": "array", "items": { "$ref": "#/$defs/ability" } },
+        "cleave": { "type": "array", "items": { "$ref": "#/$defs/ability" } },
+        "aoe": { "type": "array", "items": { "$ref": "#/$defs/ability" } }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "rotations"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 1024 },
+        "enabled": { "type": "boolean" },
+        "fallback": { "type": "boolean" },
+        "activationConditions": { "$ref": "#/$defs/condition" },
+        "rotations": { "$ref": "#/$defs/rotationStacks" }
+      }
+    }
+  }
+}

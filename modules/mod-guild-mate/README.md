@@ -16,6 +16,12 @@ Guild Mate is an AzerothCore module for the Bygdok Eternal Android server that a
 
 - AzerothCore (Bygdok Eternal pinned version)
 - mod-playerbots (Bygdok Eternal pinned version)
+- Bygdok core patch `0022-opt-in-stall-diagnostics.patch` for the shared
+  diagnostic markers; the normal Bygdok build applies it automatically.
+
+For world-freeze investigation, see
+[server stall diagnostics](../../wiki/server-stall-diagnostics.md).
+The markers do not change Guild Mate maintenance or gameplay.
 
 ## Installation
 
@@ -144,7 +150,11 @@ When a Guild Mate character logs in, the following strategies are automatically 
 
 The `follow` strategy is explicitly disabled since Guild Mate bots have no master to follow.
 
-**Technical Note**: These strategies are added in `OnBotLoginInternal()` because the standard `AiFactory::AddDefaultNonCombatStrategies()` only adds them for RandomBots (via the `IsRandomBot()` check). Guild Mate characters are not RandomBots, so we must add these strategies explicitly.
+**Technical Note**: These strategies are added after login because the standard `AiFactory::AddDefaultNonCombatStrategies()` only adds them for RandomBots (via the `IsRandomBot()` check). Guild Mate characters are not RandomBots, so we must add these strategies explicitly.
+
+### After Grouping
+
+Playerbots only releases random bots from their master when a group ends. Every 5 seconds, Guild Mate checks its online characters: any that is ungrouped but still has a master or the `follow` strategy is released, has its strategies reset, and resumes autonomous play from its current position. The check is based on current state, so a short invite and disband between checks is still caught.
 
 ### Human Player Handling
 
@@ -173,11 +183,14 @@ Guild Mate: Loading members from guild 'My Guild' (ID: 1)
 Guild Mate: Discovered 12 eligible characters for autonomous login
 Guild Mate: 12 characters queued for autonomous login
 Guild Mate: Batch login 5/12 (5 this batch)
-Guild Mate: MyWarrior logged in (5/12)
-Guild Mate: MyWarrior enabled with grind + new rpg strategies
+Guild Mate: MyWarrior logged in (1/12)
+Guild Mate: MyWarrior teleported to level-appropriate zone
 ...
-Guild Mate: 12/12 autonomous bots online
+Guild Mate: all 12 queued logins submitted
+Guild Mate: MyWarrior restored to autonomous state from current position
 ```
+
+`.guildmate status` reports the number of Guild Mates that are online and have been set up.
 
 ## Troubleshooting
 
@@ -191,7 +204,8 @@ Guild Mate: 12/12 autonomous bots online
 - Ensure `Playerbots.BotActiveAlone = 100`
 - Ensure `Playerbots.DisabledWithoutRealPlayer = 0`
 - Ensure `Playerbots.EnableNewRpgStrategy = 1` or `Playerbots.AutoDoQuests = 1`
-- Check server logs for "enabled with grind + new rpg strategies" message
+- Check server logs for "Guild Mate: <name> logged in" for each character. If only Playerbots' own "Bot <name> logged in" line appears, Guild Mate setup did not run.
+- If they stopped after leaving a party, check for "restored to autonomous state from current position"
 
 ### Bots disappear when I log out
 - Ensure `Playerbots.DisabledWithoutRealPlayer = 0`
@@ -206,11 +220,12 @@ Guild Mate: 12/12 autonomous bots online
 
 Guild Mate works by:
 
-1. **Extending `PlayerbotHolder`**: Reuses the existing Playerbots bot login infrastructure
-2. **Calling `AddPlayerBot(guid, 0)`**: The `0` means no master account (autonomous operation)
+1. **Using `PlayerbotHolder::AddPlayerBot`**: Reuses the existing Playerbots bot login infrastructure
+2. **Calling `AddPlayerBot(guid, 0)`**: The `0` means no master account (autonomous operation). Playerbots completes masterless logins through `RandomPlayerbotMgr`, which owns the bot and updates its session.
 3. **Hooking `WorldScript::OnStartup`**: Initializes the module after server start
-4. **Hooking `WorldScript::OnUpdate`**: Processes login batches and maintains bot sessions
+4. **Hooking `WorldScript::OnUpdate`**: Processes login batches, detects newly online Guild Mates, and reconciles their autonomy
 5. **Explicit strategy injection**: Adds `grind`, `new rpg` strategies after login since `AddDefaultNonCombatStrategies()` only adds them for RandomBots
+6. **Gear protection**: Keeps the Playerbots `randomize` event set before each `RandomPlayerbotMgr::ProcessBot()` call, so a real character's equipment is never regenerated
 
 ### Key Differences from RandomBots
 
@@ -225,14 +240,20 @@ Guild Mate works by:
 ### Code Path for Strategy Initialization
 
 ```
-AddPlayerBot(guid, 0)
-  -> PlayerbotHolder::AddPlayerBot()
-     -> HandlePlayerBotLoginCallback()
-        -> OnBotLogin(bot)
-           -> GuildMateMgr::OnBotLoginInternal(bot)
-              -> ai->ChangeStrategy("+grind", BOT_STATE_NON_COMBAT)
-              -> ai->ChangeStrategy("+new rpg", BOT_STATE_NON_COMBAT)
-              -> ai->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT)
+GuildMateMgr::ProcessLoginBatch()
+  -> AddPlayerBot(guid, 0)
+     -> RandomPlayerbotMgr::HandlePlayerBotLoginCallback()
+        -> OnBotLoginOperation (world thread)
+           -> RandomPlayerbotMgr::OnBotLogin(bot)    // registers bot, resets strategies
+
+GuildMateMgr::UpdateAIInternal()
+  -> TrackOnlineGuildMates()                     // finds Guild Mates registered with RandomPlayerbotMgr
+     -> InitializeGuildMate(bot)
+        -> ai->ChangeStrategy("+grind", BOT_STATE_NON_COMBAT)
+        -> ai->ChangeStrategy("+new rpg", BOT_STATE_NON_COMBAT)
+        -> ai->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT)
+  -> ReconcileAutonomy()                         // every 5 seconds after logins finish
+     -> RestoreAutonomy(bot)                     // ungrouped with a stale master or follow
 ```
 
 ## License

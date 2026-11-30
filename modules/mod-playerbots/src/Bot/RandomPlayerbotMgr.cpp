@@ -22,6 +22,7 @@
 #include "GridNotifiersImpl.h"
 #include "JsonUtils.h"
 #include "LFGMgr.h"
+#include "LfgDiagnostics.h"
 #include "MapMgr.h"
 #include "NewRpgInfo.h"
 #include "NewRpgStrategy.h"
@@ -1508,6 +1509,35 @@ void RandomPlayerbotMgr::CheckLfgQueue()
     }
 
     LOG_DEBUG("playerbots", "LFG Queue check finished");
+    if (BygdokLfgDiagnostics::Permit("lfg-online-inventory"))
+    {
+        LOG_INFO("server", "BYGDOK_LFG_DEMAND alliance={} horde={}",
+            BygdokLfgDiagnostics::Ids(LfgDungeons[TEAM_ALLIANCE]),
+            BygdokLfgDiagnostics::Ids(LfgDungeons[TEAM_HORDE]));
+        for (auto const& team : LfgDungeons)
+            for (uint32 id : team.second)
+                if (auto const* dungeon = sLFGDungeonStore.LookupEntry(id))
+                    LOG_INFO("server", "BYGDOK_LFG_DEMAND_RANGE dungeon={} type={} min_level={} max_level={}",
+                        id, dungeon->TypeID, dungeon->MinLevel, dungeon->MaxLevel);
+        unsigned count = 0;
+        for (auto const& entry : playerBots)
+        {
+            Player* bot = entry.second;
+            if (!bot)
+                continue;
+            if (count++ >= 256)
+                continue;
+            PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
+            LOG_INFO("server", "BYGDOK_LFG_ONLINE_BOT bot={} guid={} level={} class={} team={} state={} in_world={} dead={} combat={} teleporting={} bg={} bg_queue={} instance={} random_bot={} lfg_strategy={}",
+                bot->GetName(), bot->GetGUID().ToString(), bot->GetLevel(), bot->getClass(), bot->GetTeamId(),
+                uint32(sLFGMgr->GetState(bot->GetGUID())), bot->IsInWorld(), bot->isDead(), bot->IsInCombat(),
+                bot->IsBeingTeleported(), bot->InBattleground(), bot->InBattlegroundQueue(),
+                bot->GetMap() && bot->GetMap()->Instanceable(), IsRandomBot(bot),
+                ai && ai->HasStrategy("lfg", BOT_STATE_NON_COMBAT));
+        }
+        if (count > 256)
+            LOG_INFO("server", "BYGDOK_LFG_ONLINE_TRUNCATED omitted={}", count - 256);
+    }
 }
 
 void RandomPlayerbotMgr::CheckPlayers()
@@ -1663,6 +1693,10 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
         return false;
 
     if (bot->InBattlegroundQueue())
+        return false;
+
+    // Queued roles and levels must remain valid through proposal acceptance.
+    if (sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
         return false;
 
      uint32 botId = bot->GetGUID().GetCounter();
@@ -2425,6 +2459,11 @@ uint32 RandomPlayerbotMgr::GetZoneLevel(uint16 mapId, float teleX, float teleY, 
 
 void RandomPlayerbotMgr::Refresh(Player* bot)
 {
+    Refresh(bot, true);
+}
+
+void RandomPlayerbotMgr::Refresh(Player* bot, bool refreshTalents)
+{
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
         return;
@@ -2452,7 +2491,7 @@ void RandomPlayerbotMgr::Refresh(Player* bot)
     bot->SetFullHealth();
     bot->SetPvP(sWorld->IsPvPRealm());
     PlayerbotFactory factory(bot, bot->GetLevel());
-    factory.Refresh();
+    factory.Refresh(refreshTalents);
 
     if (bot->GetMaxPower(POWER_MANA) > 0)
         bot->SetPower(POWER_MANA, bot->GetMaxPower(POWER_MANA));
@@ -2792,7 +2831,7 @@ bool RandomPlayerbotMgr::HandlePlayerbotConsoleCommand(ChatHandler* /*handler*/,
     handlers["init"] = &RandomPlayerbotMgr::RandomizeFirst;
     handlers["clear"] = &RandomPlayerbotMgr::Clear;
     handlers["levelup"] = handlers["level"] = &RandomPlayerbotMgr::IncreaseLevel;
-    handlers["refresh"] = &RandomPlayerbotMgr::Refresh;
+    handlers["refresh"] = static_cast<ConsoleCommandHandler>(&RandomPlayerbotMgr::Refresh);
     handlers["teleport"] = &RandomPlayerbotMgr::RandomTeleportForLevel;
     // handlers["rpg"] = &RandomPlayerbotMgr::RandomTeleportForRpg;
     handlers["revive"] = &RandomPlayerbotMgr::Revive;

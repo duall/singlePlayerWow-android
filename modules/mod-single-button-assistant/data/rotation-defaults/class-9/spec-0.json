@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "classId": 9,
+  "specialisationIndex": 0,
+  "profiles": [
+    {
+      "id": "starter-class-9-spec-0",
+      "name": "Affliction Warlock starter",
+      "description": "Conservative starter priority for editing; normal spell validation and known-spell checks apply.",
+      "enabled": true,
+      "fallback": true,
+      "rotations": {
+        "singleTarget": [
+          {
+            "id": "haunt-1-single",
+            "spellId": 59164,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "unstable-affliction-2-single",
+            "spellId": 30108,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "corruption-3-single",
+            "spellId": 172,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shadow-bolt-4-single",
+            "spellId": 686,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "drain-soul-5-single",
+            "spellId": 1120,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "cleave": [
+          {
+            "id": "seed-of-corruption-1-cleave",
+            "spellId": 27243,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "corruption-2-cleave",
+            "spellId": 172,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shadow-bolt-3-cleave",
+            "spellId": 686,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ],
+        "aoe": [
+          {
+            "id": "seed-of-corruption-1-aoe",
+            "spellId": 27243,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "corruption-2-aoe",
+            "spellId": 172,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          },
+          {
+            "id": "shadow-bolt-3-aoe",
+            "spellId": 686,
+            "enabled": true,
+            "rankSelection": "highestLearned",
+            "target": "currentTarget"
+          }
+        ]
+      }
+    }
+  ]
+}
