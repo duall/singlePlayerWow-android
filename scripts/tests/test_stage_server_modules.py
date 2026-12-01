@@ -18,7 +18,7 @@ KEPT_MODULES = {
     "mod-account-achievements", "mod-aoe-loot", "mod-ah-bot-plus", "mod-duel-reset",
     "mod-emblem-transfer", "mod-guildhouse", "mod-instance-reset", "mod-npc-enchanter",
     "mod-reagent-bank", "mod-playerbots", "mod-player-bot-level-brackets",
-    "mod-individual-progression", "mod-lfg-expansion", "mod-guild-mate", "mod-transmog-plus", "mod-llm-chatter",
+    "mod-individual-progression", "mod-pvp-titles", "mod-lfg-expansion", "mod-guild-mate", "mod-transmog-plus", "mod-llm-chatter",
     "mod-single-button-assistant", "mod-bygdok-glyphs", "mod-bygdok-enchanting",
 }
 
@@ -122,7 +122,7 @@ class StageServerModulesTest(unittest.TestCase):
         source = ROOT / "modules"
         manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual({module["name"] for module in manifest["modules"]}, KEPT_MODULES)
-        self.assertEqual(len(manifest["modules"]), 19)
+        self.assertEqual(len(manifest["modules"]), 20)
         self.assertEqual({path.name for path in source.iterdir() if path.is_dir()}, KEPT_MODULES)
         with patch.object(socket, "socket", side_effect=AssertionError("Network not allowed")), \
              patch("subprocess.Popen", side_effect=AssertionError("External process not allowed")), \

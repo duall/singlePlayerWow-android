@@ -35,6 +35,7 @@ object RealmMods {
         RealmModDefinition("mod-player-bot-level-brackets", "Bot Level Brackets", "mod_player_bot_level_brackets.conf", listOf("BotLevelBrackets.Enabled"), true),
         RealmModDefinition("mod-individual-progression", "Individual Progression", "individualProgression.conf", listOf("IndividualProgression.Enable"),
             warning = "Disabling runtime behavior does not undo world SQL changes or restore a stock WotLK realm."),
+        RealmModDefinition("mod-pvp-titles", "PvP Titles", "mod_pvptitles.conf", listOf("PvPTitles.Enable")),
         RealmModDefinition("mod-lfg-expansion", "Dungeon Finder Expansion", "mod_lfg_expansion.conf", listOf("LfgExpansion.Enable"),
             warning = "Random dungeon choices can be redirected to the group's progression expansion."),
         RealmModDefinition("mod-guild-mate", "Guild Mate", "mod_guild_mate.conf", listOf("GuildMate.Enable"), true),

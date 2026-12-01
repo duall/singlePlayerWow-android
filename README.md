@@ -125,6 +125,8 @@ Connect using a compatible WoW 3.3.5a client configured with the realm address s
 
 The dashboard has a top bar, a scrollable Home content area, and a bottom navigation bar. The navigation bar provides **Home**, **Console**, **Mods** and **Config**; Accounts, Network and Backups are pages inside Config, and the top-bar settings button opens Config.
 
+Console tabs filter output by component. General realm and app messages appear under World; database client output is under Database and LLM Chatter output is under Ollama. Pause freezes the displayed snapshot until Resume. Clear hides the selected tab's current output for this console view without deleting the underlying logs, and Copy copies the currently displayed lines. Scrolling up stops automatic following; **Jump to bottom** resumes it. The in-memory log retains the latest 500 lines across all components, and commands are sent to the worldserver.
+
 ### Full realm backup and restore
 
 1. Save or discard mod edits, stop the realm, and wait until **all** components
@@ -177,7 +179,7 @@ provide the complete restoration guarantees of the app's new full backups.
 
 ### Managing mods
 
-Open **Mods** in the dashboard while the server is stopped. All 15 bundled modules have an enable switch and **Configure** screen. Search for a configuration key, edit its value using the existing format (including quotes around strings), and select **Save settings**. Changes apply at the next server start; they are not live reloads. Unsaved editor changes are retained when switching tabs, and starting from Home returns to Mods until you save or discard them.
+Open **Mods** in the dashboard while the server is stopped. Configurable bundled modules have an enable switch and **Configure** screen. Search for a configuration key, edit its value using the existing format (including quotes around strings), and select **Save settings**. Changes apply at the next server start; they are not live reloads. Unsaved editor changes are retained when switching tabs, and starting from Home returns to Mods until you save or discard them.
 
 To investigate world freezes, use **Mods → Server diagnostics → Enable server stall diagnostics**.
 This switch saves automatically and applies on the next realm start. Watch the **Console**
@@ -215,6 +217,7 @@ The local MariaDB client may warn that `--ssl-verify-server-cert` is disabled fo
 - **Playerbots** provide autonomous characters and are a core part of the solo-play experience.
 - **Guild Mate** can automatically run configured guild characters using Playerbots AI. Human accounts can be excluded.
 - **Dungeon Finder Expansion** redirects later-expansion random queues to the group's available expansion and limits matched random bots by player progression. Configure it under **Mods → Dungeon Finder Expansion**; see the [integration notes](wiki/lfg-expansion.md).
+- **PvP Titles** awards classic faction titles based on lifetime honorable kills. Configure `PvPTitles.Rank_1` through `PvPTitles.Rank_14` under **Mods → PvP Titles**. The module checks the count when the player lands a PvP killing blow; set `PvPTitles.AwardTitlesOnLogin` to `1` to also award titles for existing kills on login. `PvPTitles.CleanUp` controls whether existing titles are removed on login.
 - **LLM Chatter** adds contextual bot conversations and group, guild and roleplay features. Its Python bridge is embedded in the Android app; configure an Ollama, OpenAI-compatible or Anthropic provider in the module settings.
 - **Transmog Plus** provides slot-based appearances and an account-wide collection. Its visual client addon is optional; the module also has an in-game gossip interface.
 
@@ -232,6 +235,7 @@ All selected modules are stored as ordinary source files in [`modules/`](modules
 - `mod-playerbots`
 - `mod-player-bot-level-brackets`
 - `mod-individual-progression`
+- `mod-pvp-titles`
 - `mod-lfg-expansion`
 - `mod-guild-mate`
 - `mod-transmog-plus`

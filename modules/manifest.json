@@ -62,6 +62,11 @@
       "commit": "ad2e8e4536275126d55732255e02ac5fd8533b64"
     },
     {
+      "name": "mod-pvp-titles",
+      "upstream": "https://github.com/azerothcore/mod-pvp-titles",
+      "commit": "2c7c16a4ff504cb43d60919552581833d7efcb05"
+    },
+    {
       "name": "mod-lfg-expansion",
       "upstream": "https://github.com/MekBits/mod-lfg-expansion",
       "commit": "0ae40ad5cc3d8da9c41befc5e4531fe6b70c8c7a",

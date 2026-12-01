@@ -175,8 +175,9 @@ object RealmRuntime {
     private val _state = MutableStateFlow(RealmState())
     val state = _state.asStateFlow()
 
-    private val _logLines = MutableStateFlow<List<String>>(emptyList())
-    val logLines = _logLines.asStateFlow()
+    private val logBuffer = ConsoleLogBuffer(MAX_LOG_LINES)
+    val logLines = logBuffer.lines
+    val consoleLogEntries = logBuffer.entries
 
     private val _accounts = MutableStateFlow<List<RealmAccount>>(emptyList())
     val accounts = _accounts.asStateFlow()
@@ -255,10 +256,10 @@ object RealmRuntime {
     }
 
     fun appendLog(line: String) {
-        _logLines.update { (it + line).takeLast(MAX_LOG_LINES) }
+        logBuffer.append(line)
     }
 
     fun clearLog() {
-        _logLines.value = emptyList()
+        logBuffer.clear()
     }
 }

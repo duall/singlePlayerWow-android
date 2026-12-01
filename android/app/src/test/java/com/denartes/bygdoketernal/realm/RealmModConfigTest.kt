@@ -118,6 +118,37 @@ class RealmModConfigTest {
     }
 
     @Test
+    fun `pvp title thresholds are installed and saved settings survive regeneration`() {
+        val directory = Files.createTempDirectory("realm-pvp-titles").toFile()
+        try {
+            val repo = generateSequence(File(checkNotNull(System.getProperty("user.dir")))) { it.parentFile }
+                .first { File(it, "modules/manifest.json").isFile }
+            val pvp = RealmMods.all.single { it.id == "mod-pvp-titles" }
+            val canonical = File(repo, "configs/modules/${pvp.configFile}").readText()
+            val template = File(repo, "configs/modules/${pvp.configFile}.dist").readText()
+            val expected = RealmModConfig.values(RealmModConfig.merge(template, canonical))
+            val store = RealmModConfigStore(File(directory, "saved")) { definition ->
+                if (definition == pvp) RealmModConfig.merge(template, canonical)
+                else definition.enableKeys.joinToString("\n") { "$it = 1" }
+            }
+            val runtime = File(directory, "runtime")
+            store.install(runtime)
+            val installed = RealmModConfig.values(File(runtime, pvp.configFile).readText())
+            assertEquals("1", installed["PvPTitles.Enable"])
+            for (rank in 1..14) {
+                assertTrue(expected.containsKey("PvPTitles.Rank_$rank"))
+                assertEquals(expected["PvPTitles.Rank_$rank"], installed["PvPTitles.Rank_$rank"])
+            }
+            store.save(pvp, RealmModConfig.replace(store.load(pvp), mapOf("PvPTitles.Rank_1" to "17")))
+            store.install(runtime)
+            assertEquals("17", RealmModConfig.values(File(runtime, pvp.configFile).readText())["PvPTitles.Rank_1"])
+            assertTrue(File(runtime, "${pvp.configFile}.dist").isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `disabled auction house and duel reset turn off both features`() {
         for (id in listOf("mod-ah-bot-plus", "mod-duel-reset")) {
             val definition = RealmMods.all.single { it.id == id }
@@ -338,7 +369,7 @@ class RealmModConfigTest {
         val catalog = RealmMods.all.map { it.id }.toSet()
         val alwaysEnabledModules = (ids - catalog).filter { !File(repo, "modules/$it/conf").isDirectory }.toSet()
         assertEquals(ids - alwaysEnabledModules, catalog)
-        assertEquals(18, RealmMods.all.size)
+        assertEquals(19, RealmMods.all.size)
         for (definition in RealmMods.all) {
             val canonical = File(repo, "configs/modules/${definition.configFile}")
             val template = File(repo, "configs/modules/${definition.configFile}.dist")

@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +70,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -85,6 +88,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.denartes.bygdoketernal.realm.ComponentStatus
+import com.denartes.bygdoketernal.realm.ConsoleComponent
+import com.denartes.bygdoketernal.realm.ConsoleLogEntry
 import com.denartes.bygdoketernal.realm.RealmAccount
 import com.denartes.bygdoketernal.realm.RealmForegroundService
 import com.denartes.bygdoketernal.realm.RealmNetworkSettings
@@ -99,9 +104,11 @@ import com.denartes.bygdoketernal.realm.realmModConfigStore
 import com.denartes.bygdoketernal.realm.RealmSetupStore
 import com.denartes.bygdoketernal.realm.isValidRealmAddress
 import com.denartes.bygdoketernal.realm.isValidRealmName
+import com.denartes.bygdoketernal.realm.visibleConsoleEntries
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val RealmGold = Color(0xFFE0B44F)
@@ -427,6 +434,7 @@ private fun DashboardScreen(
 ) {
     val state by RealmRuntime.state.collectAsState()
     val logLines by RealmRuntime.logLines.collectAsState()
+    val consoleLogEntries by RealmRuntime.consoleLogEntries.collectAsState()
     val accounts by RealmRuntime.accounts.collectAsState()
     val networkSettings by RealmRuntime.networkSettings.collectAsState()
     val botAccountState by RealmRuntime.botAccounts.collectAsState()
@@ -534,14 +542,12 @@ private fun DashboardScreen(
             val panelModifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 12.dp, vertical = 10.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(RealmBackground.copy(alpha = 0.96f))
                 .padding(horizontal = 12.dp, vertical = 10.dp)
             when (selectedTab) {
                 1 -> Column(panelModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ScreenBanner("CONSOLE")
                     ConsolePanel(
-                        logLines = logLines,
+                        logEntries = consoleLogEntries,
                         enabled = state.worldserver == ComponentStatus.RUNNING,
                         databaseStatus = state.database,
                         authStatus = state.authserver,
@@ -552,7 +558,7 @@ private fun DashboardScreen(
                     )
                 }
                 2 -> Column(panelModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!rotationEditorVisible) ScreenBanner("MODS", "Changes apply on next server start.")
+                    if (!rotationEditorVisible) ScreenBanner("MODS")
                     tabState.SaveableStateProvider("mods") {
                         ModsScreen(
                             editable = state.canEditMods,
@@ -981,7 +987,7 @@ private fun AccountsPanel(
 
 @Composable
 private fun ConsolePanel(
-    logLines: List<String>,
+    logEntries: List<ConsoleLogEntry>,
     enabled: Boolean,
     databaseStatus: ComponentStatus,
     authStatus: ComponentStatus,
@@ -991,29 +997,38 @@ private fun ConsolePanel(
     modifier: Modifier = Modifier
 ) {
     var command by rememberSaveable { mutableStateOf("") }
-    var paused by rememberSaveable { mutableStateOf(false) }
-    var clearedCount by rememberSaveable { mutableStateOf(0) }
-    var frozenCount by rememberSaveable { mutableStateOf(0) }
+    var frozenEntries by remember { mutableStateOf<List<ConsoleLogEntry>?>(null) }
+    val clearedThrough = remember { mutableStateMapOf<ConsoleComponent, Long>() }
+    var selectedComponent by rememberSaveable { mutableStateOf(ConsoleComponent.WORLD) }
+    var followOutput by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
+    val isDragged by listState.interactionSource.collectIsDraggedAsState()
+    val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
-    val visibleEnd = if (paused) minOf(frozenCount, logLines.size) else logLines.size
-    val visibleLines = logLines.subList(minOf(clearedCount, visibleEnd), visibleEnd)
+    val visibleLines = visibleConsoleEntries(
+        frozenEntries ?: logEntries,
+        selectedComponent,
+        clearedThrough[selectedComponent] ?: 0L
+    )
 
-    LaunchedEffect(visibleLines.size) {
-        if (visibleLines.isNotEmpty()) listState.scrollToItem(visibleLines.lastIndex)
+    LaunchedEffect(isDragged, listState.canScrollForward) {
+        if (isDragged) followOutput = !listState.canScrollForward
+        else if (!listState.canScrollForward) followOutput = true
     }
 
-    var selectedComponent by rememberSaveable { mutableStateOf("World") }
+    LaunchedEffect(selectedComponent, visibleLines.lastOrNull()?.id, followOutput) {
+        if (followOutput && visibleLines.isNotEmpty()) listState.scrollToItem(visibleLines.lastIndex)
+    }
 
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             listOf(
-                Triple("Database", databaseStatus, "database"),
-                Triple("Auth", authStatus, "auth"),
-                Triple("World", worldStatus, "world"),
-                Triple("Ollama", ollamaStatus, "ollama")
-            ).forEach { (label, status, componentKey) ->
-                val selected = selectedComponent == label
+                ConsoleComponent.DATABASE to databaseStatus,
+                ConsoleComponent.AUTH to authStatus,
+                ConsoleComponent.WORLD to worldStatus,
+                ConsoleComponent.OLLAMA to ollamaStatus
+            ).forEach { (component, status) ->
+                val selected = selectedComponent == component
                 val ok = status == ComponentStatus.RUNNING
                 val statusColor = when {
                     ok -> Color(0xFF4CAF50)
@@ -1028,12 +1043,17 @@ private fun ConsolePanel(
                         .clip(RoundedCornerShape(7.dp))
                         .background(if (selected) Color(0xFF2B3F58) else RealmSurface)
                         .border(1.dp, if (selected) RealmGold else statusColor, RoundedCornerShape(7.dp))
-                        .clickable(role = Role.Tab) { selectedComponent = label }
+                        .clickable(role = Role.Tab) {
+                            if (selectedComponent != component) {
+                                selectedComponent = component
+                                followOutput = true
+                            }
+                        }
                         .padding(horizontal = 4.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text(label, color = LeatherText, style = MaterialTheme.typography.labelMedium,
+                    Text(component.label, color = LeatherText, style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                     Text(statusLabel(status), color = statusColor, style = MaterialTheme.typography.labelSmall)
                 }
@@ -1049,53 +1069,60 @@ private fun ConsolePanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val selectedStatus = when (selectedComponent) {
-                "Database" -> databaseStatus
-                "Auth" -> authStatus
-                "Ollama" -> ollamaStatus
-                else -> worldStatus
+                ConsoleComponent.DATABASE -> databaseStatus
+                ConsoleComponent.AUTH -> authStatus
+                ConsoleComponent.OLLAMA -> ollamaStatus
+                ConsoleComponent.WORLD -> worldStatus
             }
-            Text("$selectedComponent Server — ${statusLabel(selectedStatus)}", color = LeatherText,
+            Text("${selectedComponent.label} Server — ${statusLabel(selectedStatus)}", color = LeatherText,
                 style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF05090C))
-                .border(2.dp, RealmGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                .padding(8.dp)
-        ) {
-            items(visibleLines) { line ->
-                val color = when {
-                    line.contains("[Warn", ignoreCase = true) -> Color(0xFFE6C34A)
-                    line.contains("[Error", ignoreCase = true) -> Color(0xFFE5675C)
-                    line.contains("[Info", ignoreCase = true) -> Color(0xFF7FD17F)
-                    else -> LeatherText
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF05090C))
+                    .border(2.dp, RealmGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    .padding(8.dp)
+            ) {
+                items(visibleLines, key = { it.id }) { entry ->
+                    val color = when {
+                        entry.text.contains("[Warn", ignoreCase = true) -> Color(0xFFE6C34A)
+                        entry.text.contains("[Error", ignoreCase = true) -> Color(0xFFE5675C)
+                        entry.text.contains("[Info", ignoreCase = true) -> Color(0xFF7FD17F)
+                        else -> LeatherText
+                    }
+                    Text(text = entry.text, color = color, style = MaterialTheme.typography.bodySmall)
                 }
-                Text(text = line, color = color, style = MaterialTheme.typography.bodySmall)
+            }
+            if (listState.canScrollForward && visibleLines.isNotEmpty()) {
+                Button(
+                    onClick = {
+                        followOutput = true
+                        scope.launch { listState.scrollToItem(visibleLines.lastIndex) }
+                    },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
+                ) { Text("Jump to bottom") }
             }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
-                onClick = { frozenCount = logLines.size; paused = !paused },
+                onClick = { frozenEntries = if (frozenEntries == null) logEntries.toList() else null },
                 modifier = Modifier.weight(1f)
-            ) { Text(if (paused) "Resume" else "Pause") }
+            ) { Text(if (frozenEntries != null) "Resume" else "Pause") }
             OutlinedButton(
-                onClick = { clearedCount = logLines.size },
+                onClick = { clearedThrough[selectedComponent] = visibleLines.last().id },
                 enabled = visibleLines.isNotEmpty(),
                 modifier = Modifier.weight(1f)
             ) { Text("Clear") }
             OutlinedButton(
                 onClick = {
-                    val exportedLog = logLines.joinToString("\n")
+                    val exportedLog = visibleLines.joinToString("\n") { it.text }
                     clipboardManager.setText(AnnotatedString(exportedLog))
-                    exportedLog.chunked(3500).forEachIndexed { index, chunk ->
-                        Log.i("BYGDOK_EXPORT", "BYGDOK_EXPORT[$index] $chunk")
-                    }
                 },
-                enabled = logLines.isNotEmpty(),
+                enabled = visibleLines.isNotEmpty(),
                 modifier = Modifier.weight(1f)
             ) { Text("Copy") }
         }

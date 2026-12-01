@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -162,12 +163,6 @@ fun ModsScreen(
     val botsEnabled = configs[RealmMods.playerbots]?.let { RealmModConfig.enabled(RealmMods.playerbots, it) } ?: false
 
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Mods", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Changes apply on the next server start. Saved settings survive compatible app updates, not uninstall or Clear data.",
-            style = MaterialTheme.typography.bodySmall
-        )
-        if (!editable) Text("Stop the server before changing mods.", color = MaterialTheme.colorScheme.primary)
         if (hasUnsavedChanges) Text("Unsaved settings. Save or discard before starting the server.", color = MaterialTheme.colorScheme.primary)
         if (working) Text("Loading / saving settings...")
         message?.let {
@@ -352,10 +347,6 @@ fun ModsScreen(
             }
         } else {
             Text(selected.title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Advanced settings: use the existing value format (including quotes). Invalid values or paths can prevent startup.",
-                style = MaterialTheme.typography.bodySmall
-            )
             if (selected.requiresPlayerbots && !botsEnabled) {
                 Text("This mod stays inactive until Playerbots is enabled.", style = MaterialTheme.typography.bodySmall)
             }
@@ -366,8 +357,9 @@ fun ModsScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
+                    modifier = Modifier.weight(1f),
                     enabled = canEdit,
                     onClick = {
                         perform {
@@ -381,7 +373,11 @@ fun ModsScreen(
                         }
                     }
                 ) { Text("Save settings") }
-                TextButton(enabled = !working, onClick = { selectedId = null; baseText = ""; message = null }) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    enabled = !working,
+                    onClick = { selectedId = null; baseText = ""; message = null }
+                ) {
                     Text("Back / discard edits")
                 }
             }
