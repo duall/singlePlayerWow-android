@@ -41,6 +41,11 @@ flags. Disabling realm mode later resumes individual progression from the
 synchronized value; it does not restore each character's former stage.
 Characters not logged in are synchronized when they next log in.
 
+King Varian Wrynn remains hidden until stage 13 while the module is enabled,
+except for players in GM mode. His normal quest and combat script is retained.
+The bundled module database update installs this visibility condition for both
+new and existing realms; rebuilding and restarting the server is required.
+
 The overview shows the **active era** rather than the completed milestone.
 When the server is running it uses the installed runtime config; otherwise it
 shows the saved config for the next start. No artwork is bundled for later TBC

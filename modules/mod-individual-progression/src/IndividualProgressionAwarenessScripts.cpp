@@ -1,5 +1,22 @@
 #include "IndividualProgression.h"
+#include "ConditionMgr.h"
+#include "ConditionScript.h"
 #include "WorldState.h"
+
+class condition_ipp_wotlk_visibility : public ConditionScript
+{
+public:
+    condition_ipp_wotlk_visibility() : ConditionScript("condition_ipp_wotlk_visibility") { }
+
+    bool OnConditionCheck(Condition* /*condition*/, ConditionSourceInfo& sourceInfo) override
+    {
+        Player* player = sourceInfo.mConditionTargets[0] ? sourceInfo.mConditionTargets[0]->ToPlayer() : nullptr;
+        if (!player)
+            return false;
+        return player->IsGameMaster() || !sIndividualProgression->enabled ||
+            sIndividualProgression->hasPassedProgression(player, PROGRESSION_TBC_TIER_5);
+    }
+};
 
 class gobject_ipp_preaq : public GameObjectScript
 {
@@ -746,6 +763,7 @@ public:
 // Add all scripts in one
 void AddSC_mod_individual_progression_awareness()
 {
+    new condition_ipp_wotlk_visibility();
     new gobject_ipp_preaq();   // wanted poster Cenarion Hold
     new gobject_ipp_we();      // War Effort supplies in cities
     new gobject_ipp_aqwar();   // AQ war crystals

@@ -1,0 +1,19 @@
+diff --git a/src/server/game/Conditions/ConditionMgr.cpp b/src/server/game/Conditions/ConditionMgr.cpp
+--- a/src/server/game/Conditions/ConditionMgr.cpp
++++ b/src/server/game/Conditions/ConditionMgr.cpp
+@@ -618,11 +618,13 @@ bool Condition::Meets(ConditionSourceInfo& sourceInfo)
+     if (NegativeCondition)
+         condMeets = !condMeets;
+ 
++    if (condMeets && SourceType == CONDITION_SOURCE_TYPE_OBJECT_VISIBILITY && ScriptId)
++        condMeets = sScriptMgr->OnConditionCheck(this, sourceInfo);
++
+     if (!condMeets)
+         sourceInfo.mLastFailedCondition = this;
+ 
+-    // bool script = sScriptMgr->OnConditionCheck(this, sourceInfo); // Returns true by default. // pussywizard: optimization
+-    return condMeets; // && script;
++    return condMeets;
+ }
+ 
+ uint32 Condition::GetSearcherTypeMaskForCondition()

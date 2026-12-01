@@ -83,3 +83,4 @@
 - Document new features, significant architectural decisions, implementation details and testing procedures.
 - Keep the [wiki index](../wiki/README.md) current when pages are added, removed or reorganised.
 - Ensure documentation accurately distinguishes between planned, implemented and verified functionality.
+- When working or discussing a bug or feature that has an associated markdown file, ensure that the file is updated to reflect the current status, relevant details and any changes made during implementation or verification.
