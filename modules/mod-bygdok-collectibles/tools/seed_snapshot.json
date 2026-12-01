@@ -1,0 +1,120 @@
+{
+  "conditions": [
+    {
+      "SourceEntry": 12843,
+      "SourceGroup": 10440,
+      "SourceId": 0,
+      "SourceTypeOrReferenceId": 1
+    },
+    {
+      "SourceEntry": 43228,
+      "SourceGroup": 30807,
+      "SourceId": 0,
+      "SourceTypeOrReferenceId": 1
+    },
+    {
+      "SourceEntry": 43876,
+      "SourceGroup": 30807,
+      "SourceId": 0,
+      "SourceTypeOrReferenceId": 1
+    },
+    {
+      "SourceEntry": 43876,
+      "SourceGroup": 30807,
+      "SourceId": 0,
+      "SourceTypeOrReferenceId": 1
+    }
+  ],
+  "creature_loot_template": [
+    {
+      "Chance": 1.0,
+      "Entry": 10440,
+      "GroupId": 0,
+      "Item": 13335,
+      "LootMode": 1,
+      "MaxCount": 1,
+      "MinCount": 1,
+      "QuestRequired": 0,
+      "Reference": 0
+    },
+    {
+      "Chance": 1.5,
+      "Entry": 30807,
+      "GroupId": 0,
+      "Item": 44151,
+      "LootMode": 1,
+      "MaxCount": 1,
+      "MinCount": 1,
+      "QuestRequired": 0,
+      "Reference": 0
+    }
+  ],
+  "creature_template": [
+    {
+      "difficulty_entry_1": 0,
+      "difficulty_entry_2": 0,
+      "difficulty_entry_3": 0,
+      "entry": 10440,
+      "flags_extra": 0,
+      "lootid": 10440,
+      "rank": 1
+    },
+    {
+      "difficulty_entry_1": 0,
+      "difficulty_entry_2": 0,
+      "difficulty_entry_3": 0,
+      "entry": 30807,
+      "flags_extra": 2147483649,
+      "lootid": 30807,
+      "rank": 1
+    },
+    {
+      "difficulty_entry_1": 30807,
+      "difficulty_entry_2": 0,
+      "difficulty_entry_3": 0,
+      "entry": 26693,
+      "flags_extra": 2147483648,
+      "lootid": 26693,
+      "rank": 1
+    }
+  ],
+  "item_template": [
+    {
+      "InventoryType": 0,
+      "Quality": 4,
+      "class": 15,
+      "entry": 13335,
+      "spellid_1": 55884,
+      "spellid_2": 17481,
+      "spellid_3": 0,
+      "spellid_4": 0,
+      "spellid_5": 0,
+      "spelltrigger_1": 0,
+      "spelltrigger_2": 6,
+      "spelltrigger_3": 0,
+      "spelltrigger_4": 0,
+      "spelltrigger_5": 0,
+      "subclass": 5
+    },
+    {
+      "InventoryType": 0,
+      "Quality": 4,
+      "class": 15,
+      "entry": 44151,
+      "spellid_1": 55884,
+      "spellid_2": 59996,
+      "spellid_3": 0,
+      "spellid_4": 0,
+      "spellid_5": 0,
+      "spelltrigger_1": 0,
+      "spelltrigger_2": 6,
+      "spelltrigger_3": 0,
+      "spelltrigger_4": 0,
+      "spelltrigger_5": 0,
+      "subclass": 5
+    }
+  ],
+  "reference_loot_template": [],
+  "spell_dbc": [],
+  "summonproperties_dbc": []
+}

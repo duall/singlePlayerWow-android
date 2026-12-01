@@ -25,6 +25,8 @@ object RealmMods {
         RealmModDefinition("mod-guildhouse", "Guildhouse", "mod_guildhouse.conf", listOf("GuildHouse.Enable"),
             warning = "Existing houses, NPCs and objects are retained while disabled."),
         RealmModDefinition("mod-instance-reset", "Instance Reset", "instance-reset.conf", listOf("instanceReset.Enable")),
+        RealmModDefinition("mod-bygdok-collectibles", "Bygdok Collectibles", "mod_bygdok_collectibles.conf", listOf("BygdokCollectibles.Enable"),
+            warning = "Human-only guarantees and account-wide mount/pet collections. History and learned spells are retained while disabled."),
         RealmModDefinition("mod-bygdok-enchanting", "Bygdok Enchanting (Experimental)", "mod_bygdok_enchanting.conf", listOf("BygdokEnchanting.Enable"),
             warning = "Only reviewed enchantments are available. Disenchanting is not yet supported; the existing NPC Enchanter is unaffected."),
         RealmModDefinition("mod-npc-enchanter", "NPC Enchanter", "npc_enchanter.conf", listOf("Enchanter.Enable")),
@@ -137,6 +139,14 @@ object RealmModConfig {
             require(settings[key]?.lowercase() in booleans) { "$key must be 0, 1, true or false" }
         }
         settings[ENABLED_KEY]?.let { require(it.lowercase() in booleans) { "$ENABLED_KEY must be 0, 1, true or false" } }
+        if (mod.id == "mod-bygdok-collectibles") {
+            for ((key, value) in settings.filterKeys {
+                it.startsWith("BygdokCollectibles.Guarantee") ||
+                    it == "BygdokCollectibles.AccountWideMounts" || it == "BygdokCollectibles.AccountWidePets"
+            }) {
+                require(value.lowercase() in booleans) { "$key must be 0, 1, true or false" }
+            }
+        }
         if (mod.id == "mod-bygdok-enchanting") {
             for (key in listOf("EnchanterNPC.ServiceMarkup", "EnchanterNPC.MaterialMarkup")) {
                 settings[key]?.let { value ->

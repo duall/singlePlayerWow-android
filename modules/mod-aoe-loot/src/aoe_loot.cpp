@@ -147,12 +147,15 @@ namespace
             }
 
             player->SendItemRetrievalMail(item);
+            sScriptMgr->OnPlayerLootItem(player, item, item->GetCount(), player->GetLootGUID());
         }
     }
 
     bool CanStackRegularLoot(LootItem const& existingItem, LootItem const& incomingItem)
     {
-        return !existingItem.is_looted &&
+        return !existingItem.customData &&
+            !incomingItem.customData &&
+            !existingItem.is_looted &&
             !incomingItem.is_looted &&
             !existingItem.freeforall &&
             !incomingItem.freeforall &&
@@ -187,7 +190,8 @@ namespace
                 AOE_LOOT_STACK_LIMIT)
             : 1;
 
-        bool canStack = stackLimit > 1 &&
+        bool canStack = !incomingItem.customData &&
+            stackLimit > 1 &&
             !incomingItem.freeforall &&
             !incomingItem.needs_quest &&
             !incomingItem.is_blocked &&
