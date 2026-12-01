@@ -25,6 +25,8 @@
 #include "ObjectGuid.h"
 
 #include <map>
+#include <mutex>
+#include <optional>
 #include <vector>
 
 struct AuctionEntry;
@@ -138,6 +140,7 @@ public:
     uint32 CurrentBotCharGUID;
 
 private:
+    mutable std::mutex valuationMutex;
     bool debug_Out;
     bool debug_Out_Filters;
 
@@ -236,7 +239,10 @@ private:
 
     inline uint32 minValue(uint32 a, uint32 b) { return a <= b ? a : b; };
     uint32 getStackSizeForItem(ItemTemplate const* itemProto) const;
+    void getItemValuationParameters(ItemTemplate const* itemProto, uint64& minimum, float& category, float& quality) const;
+    uint64 applyItemValuation(ItemTemplate const* itemProto, uint64 base, float category, float quality) const;
     void calculateItemValue(ItemTemplate const* itemProto, uint64& outBidPrice, uint64& outBuyoutPrice);
+    void loadValuationConfiguration();
     void populatetemClassSeedListForItemClass(uint32 itemClass, uint32 itemClassSeedWeight);
     void populateItemClassProportionList();
     void populateItemCandidateList();
@@ -256,6 +262,7 @@ public:
     void Update();
     void Initialize();
     void InitializeConfiguration();
+    std::optional<uint64> GetDeterministicItemValue(ItemTemplate const& itemProto) const;
     uint32 GetRandomStackValue(std::string configKeyString, uint32 defaultValue);
 
     void AddCharacters(std::string characterGUIDString);

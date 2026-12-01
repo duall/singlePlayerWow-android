@@ -75,3 +75,33 @@ The Android unit tests and progression/grouping harnesses cover configuration,
 era mapping and synchronization. The Android native server also builds against
 the pinned core with PlayerBots and Dungeon Finder Expansion. An in-game
 transition and invite check on an installed realm has not yet been performed.
+
+## Judgement spell identities and power scaling
+
+Individual Progression's power adjustment also installs aura 89505, a
+percentage all-effects spell modifier. Some stock Paladin dummy effects encode
+spell IDs rather than numeric damage or healing. Reading those effects after
+caster modifiers corrupts the identity: at -6%, Command's Judgement ID 20425
+becomes 19199 (Tea with Sugar), and Righteousness's 20187 becomes 18975
+(Summon Ice Totem). These are deterministic ID calculations, not intended
+Judgement of Wisdom or custom-glyph procs.
+
+[Core patch 0032](../patches/azerothcore-android/0032-judgement-unmodified-spell-identities.patch)
+reads the seal's Judgement identity and Judgement of Command's downstream
+identity from `SpellEffectInfo::CalcValue()` without a caster. This preserves
+DBC decoding but excludes caster modifiers from the IDs. All three Judgements
+share the selector. Actual damage/healing scaling, Wisdom's normal mana proc
+20268, and the custom glyph stance requirements remain unchanged. No tuning
+setting, SQL migration or client MPQ change is needed; rebuild and install the
+server runtime.
+
+The old selector's Tea/ice-totem results and the fixed identity chain are covered
+by [regression tests](../scripts/tests/test_judgement_spell_identity.py).
+The patch was applied/reversed against the pinned core, and the complete
+patched Paladin translation unit compiled with the Android build configuration.
+Related glyph regressions pass. Deployment and in-game retesting remain
+outstanding; the older ice-totem session's exact seal/aura state is unverified.
+Other scripts also use identity-valued effects, but no other class's failure
+has been reproduced or fixed by this targeted patch. See
+[Bug 02](../todo/bugs/bug-02-judgement-of-wisdom-proccing-random-spells.md)
+for the trace and remaining acceptance checks.

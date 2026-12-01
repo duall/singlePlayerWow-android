@@ -15,8 +15,11 @@ tested, user-observed, and proposed behavior.
   progression, migrations, adding new glyphs, shared MPQ safety, and testing.
 - [Dungeon Finder Expansion](lfg-expansion.md): progression-aware queues,
   random-bot limits, configuration, integration and validation.
+- [Bygdok Enchanting](enchanting.md): work-in-progress catalogue, progression
+  classification, and disenchanting persistence investigation.
 - [Realm-wide progression](realm-progression.md): configuration, character
-  synchronization, migration precautions, and overview era mapping.
+  synchronization, migration precautions, overview era mapping, and the
+  progression-scaled Judgement spell-identity fix.
 - [Single-Button Assistant work overview](single-button-assistant-overview.md):
   architecture, history, behavior, validation, and proposed future work.
 

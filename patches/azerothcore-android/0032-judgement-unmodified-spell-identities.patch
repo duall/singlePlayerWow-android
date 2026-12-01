@@ -1,0 +1,34 @@
+diff --git a/src/server/scripts/Spells/spell_paladin.cpp b/src/server/scripts/Spells/spell_paladin.cpp
+--- a/src/server/scripts/Spells/spell_paladin.cpp
++++ b/src/server/scripts/Spells/spell_paladin.cpp
+@@ -973,11 +973,15 @@ class spell_pal_judgement : public SpellScript
+         for (Unit::AuraEffectList::const_iterator i = auras.begin(); i != auras.end(); ++i)
+         {
+             if ((*i)->GetSpellInfo()->GetSpellSpecific() == SPELL_SPECIFIC_SEAL && (*i)->GetEffIndex() == EFFECT_2)
+-                if (sSpellMgr->GetSpellInfo((*i)->GetAmount()))
++            {
++                // This effect encodes a spell ID, not a scalable aura magnitude.
++                uint32 judgementSpell = (*i)->GetSpellInfo()->Effects[EFFECT_2].CalcValue();
++                if (sSpellMgr->GetSpellInfo(judgementSpell))
+                 {
+-                    spellId2 = (*i)->GetAmount();
++                    spellId2 = judgementSpell;
+                     break;
+                 }
++            }
+         }
+ 
+         GetCaster()->CastSpell(GetHitUnit(), _spellId, true);
+@@ -1028,9 +1032,10 @@ class spell_pal_judgement_of_command : public SpellScript
+     PrepareSpellScript(spell_pal_judgement_of_command);
+ 
+-    void HandleDummy(SpellEffIndex /*effIndex*/)
++    void HandleDummy(SpellEffIndex effIndex)
+     {
++        // Resolve the encoded spell ID without caster spell modifiers.
+         if (Unit* unitTarget = GetHitUnit())
+-            if (SpellInfo const* spell_proto = sSpellMgr->GetSpellInfo(GetEffectValue()))
++            if (SpellInfo const* spell_proto = sSpellMgr->GetSpellInfo(GetSpellInfo()->Effects[effIndex].CalcValue()))
+                 GetCaster()->CastSpell(unitTarget, spell_proto, true, nullptr);
+     }
+ 

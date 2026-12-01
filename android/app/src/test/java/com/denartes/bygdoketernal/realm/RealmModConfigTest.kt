@@ -264,6 +264,72 @@ class RealmModConfigTest {
     }
 
     @Test
+    fun `enchanting multipliers must be supported positive decimals`() {
+        val enchanting = RealmMods.all.single { it.id == "mod-bygdok-enchanting" }
+        val defaults = "BygdokEnchanting.Enable = 0\nEnchanterNPC.ServiceMarkup = 1.30\nEnchanterNPC.MaterialMarkup = 300.0\n"
+        for (keyValue in listOf("1.30", "300.0")) {
+            for (value in listOf("0.5", "1", "300", ".000001", "2147483647")) {
+                RealmModConfig.validate(enchanting, defaults.replace(keyValue, value), defaults)
+            }
+            for (value in listOf("0", "-1", "NaN", "Infinity", "invalid", "1e2", "0.0000001", "2147483648")) {
+                try {
+                    RealmModConfig.validate(enchanting, defaults.replace(keyValue, value), defaults)
+                    throw AssertionError("Invalid multiplier was accepted: $value")
+                } catch (_: IllegalArgumentException) {
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `enchanting fallback price must be a positive copper integer`() {
+        val enchanting = RealmMods.all.single { it.id == "mod-bygdok-enchanting" }
+        val defaults = "BygdokEnchanting.Enable = 0\nEnchanterNPC.ReagentFallbackPrice = 1\n"
+        for (value in listOf("1", "25", "2147483647", "00001")) {
+            RealmModConfig.validate(enchanting, defaults.replace("Price = 1", "Price = $value"), defaults)
+        }
+        for (value in listOf("0", "-1", "1.5", "1e2", "2147483648", "invalid")) {
+            try {
+                RealmModConfig.validate(enchanting, defaults.replace("Price = 1", "Price = $value"), defaults)
+                throw AssertionError("Invalid fallback price was accepted: $value")
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+    }
+
+    @Test
+    fun `experimental enchanting switch preserves configured multipliers`() {
+        val directory = Files.createTempDirectory("realm-enchanting").toFile()
+        try {
+            val enchanting = RealmMods.all.single { it.id == "mod-bygdok-enchanting" }
+            val store = RealmModConfigStore(File(directory, "saved")) { definition ->
+                if (definition == enchanting) {
+                    "BygdokEnchanting.Enable = 0\nEnchanterNPC.ServiceMarkup = 1.5\nEnchanterNPC.MaterialMarkup = 250\nEnchanterNPC.ReagentFallbackPrice = 5\n"
+                } else {
+                    definition.enableKeys.joinToString("\n") { "$it = 1" }
+                }
+            }
+            assertFalse(RealmModConfig.enabled(enchanting, store.load(enchanting)))
+            store.setEnabled(enchanting, true)
+            val runtime = File(directory, "runtime")
+            store.install(runtime)
+            val effective = File(runtime, enchanting.configFile).readText()
+            assertTrue(RealmModConfig.enabled(enchanting, effective))
+            assertEquals("1.5", RealmModConfig.values(effective)["EnchanterNPC.ServiceMarkup"])
+            assertEquals("250", RealmModConfig.values(effective)["EnchanterNPC.MaterialMarkup"])
+            assertEquals("5", RealmModConfig.values(effective)["EnchanterNPC.ReagentFallbackPrice"])
+            store.setEnabled(enchanting, false)
+            store.install(runtime)
+            assertFalse(RealmModConfig.enabled(enchanting, File(runtime, enchanting.configFile).readText()))
+            assertEquals("1.5", RealmModConfig.values(store.load(enchanting))["EnchanterNPC.ServiceMarkup"])
+            assertEquals("250", RealmModConfig.values(store.load(enchanting))["EnchanterNPC.MaterialMarkup"])
+            assertEquals("5", RealmModConfig.values(store.load(enchanting))["EnchanterNPC.ReagentFallbackPrice"])
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `catalog matches configurable modules and all bundled configs validate`() {
         val repo = generateSequence(File(checkNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .first { File(it, "modules/manifest.json").isFile }
@@ -272,7 +338,7 @@ class RealmModConfigTest {
         val catalog = RealmMods.all.map { it.id }.toSet()
         val alwaysEnabledModules = (ids - catalog).filter { !File(repo, "modules/$it/conf").isDirectory }.toSet()
         assertEquals(ids - alwaysEnabledModules, catalog)
-        assertEquals(17, RealmMods.all.size)
+        assertEquals(18, RealmMods.all.size)
         for (definition in RealmMods.all) {
             val canonical = File(repo, "configs/modules/${definition.configFile}")
             val template = File(repo, "configs/modules/${definition.configFile}.dist")
