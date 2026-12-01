@@ -8,6 +8,86 @@ import java.io.File
 import java.nio.file.Files
 
 class RealmModConfigTest {
+    @Test
+    fun `collectibles can be disabled without losing category preferences or requiring bots`() {
+        val collectibles = RealmMods.all.single { it.id == "mod-bygdok-collectibles" }
+        assertFalse(collectibles.requiresPlayerbots)
+        val defaults = """
+            BygdokCollectibles.Enable = 1
+            BygdokCollectibles.AccountWideMounts = 1
+            BygdokCollectibles.AccountWidePets = 1
+            BygdokCollectibles.GuaranteeBossMounts = 1
+            BygdokCollectibles.GuaranteeBossPets = 1
+            BygdokCollectibles.GuaranteeLegendaryEquipment = 0
+            BygdokCollectibles.GuaranteeRareEquipment = 0
+            BygdokCollectibles.GuaranteeProfessionRecipes = 0
+            BygdokCollectibles.GuaranteeToys = 1
+        """.trimIndent()
+        val directory = Files.createTempDirectory("realm-collectibles").toFile()
+        try {
+            val store = RealmModConfigStore(directory) { defaults }
+            store.setEnabled(collectibles, false)
+            val settings = RealmModConfig.values(store.load(collectibles))
+            assertEquals("0", settings[RealmModConfig.ENABLED_KEY])
+            assertFalse(RealmModConfig.enabled(collectibles, store.load(collectibles)))
+            assertEquals("1", settings["BygdokCollectibles.GuaranteeBossMounts"])
+            assertEquals("0", settings["BygdokCollectibles.GuaranteeRareEquipment"])
+            assertEquals("1", settings["BygdokCollectibles.AccountWideMounts"])
+            assertEquals("1", settings["BygdokCollectibles.AccountWidePets"])
+            store.setEnabled(collectibles, true)
+            assertTrue(RealmModConfig.enabled(collectibles, store.load(collectibles)))
+            try {
+                store.save(collectibles, store.load(collectibles)
+                    .replace("BygdokCollectibles.GuaranteeBossMounts = 1", "BygdokCollectibles.GuaranteeBossMounts = 2"))
+                throw AssertionError("Invalid category boolean accepted")
+            } catch (expected: IllegalArgumentException) {
+                assertTrue(expected.message.orEmpty().contains("GuaranteeBossMounts"))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `account mounts and pets have independent persistent validated switches`() {
+        val collectibles = RealmMods.all.single { it.id == "mod-bygdok-collectibles" }
+        val defaults = """
+            BygdokCollectibles.Enable = 1
+            BygdokCollectibles.AccountWideMounts = 1
+            BygdokCollectibles.AccountWidePets = 1
+            BygdokCollectibles.GuaranteeBossMounts = 1
+        """.trimIndent()
+        val directory = Files.createTempDirectory("realm-account-collections").toFile()
+        try {
+            val store = RealmModConfigStore(directory) { defaults }
+            store.save(collectibles, store.load(collectibles)
+                .replace("AccountWideMounts = 1", "AccountWideMounts = 0"))
+            store.setEnabled(collectibles, false)
+            store.setEnabled(collectibles, true)
+            val restored = RealmModConfigStore(directory) { defaults }
+            var settings = RealmModConfig.values(restored.load(collectibles))
+            assertEquals("0", settings["BygdokCollectibles.AccountWideMounts"])
+            assertEquals("1", settings["BygdokCollectibles.AccountWidePets"])
+            assertEquals("1", settings["BygdokCollectibles.GuaranteeBossMounts"])
+            restored.save(collectibles, restored.load(collectibles)
+                .replace("AccountWideMounts = 0", "AccountWideMounts = 1")
+                .replace("AccountWidePets = 1", "AccountWidePets = false"))
+            settings = RealmModConfig.values(restored.load(collectibles))
+            assertEquals("1", settings["BygdokCollectibles.AccountWideMounts"])
+            assertEquals("false", settings["BygdokCollectibles.AccountWidePets"])
+            for (key in listOf("AccountWideMounts", "AccountWidePets")) {
+                try {
+                    restored.save(collectibles, defaults.replace("$key = 1", "$key = invalid"))
+                    throw AssertionError("Invalid collection boolean accepted")
+                } catch (expected: IllegalArgumentException) {
+                    assertTrue(expected.message.orEmpty().contains(key))
+                }
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private val mod = RealmMods.all.first()
     private val defaults = """
         [worldserver]
@@ -369,7 +449,7 @@ class RealmModConfigTest {
         val catalog = RealmMods.all.map { it.id }.toSet()
         val alwaysEnabledModules = (ids - catalog).filter { !File(repo, "modules/$it/conf").isDirectory }.toSet()
         assertEquals(ids - alwaysEnabledModules, catalog)
-        assertEquals(19, RealmMods.all.size)
+        assertEquals(20, RealmMods.all.size)
         for (definition in RealmMods.all) {
             val canonical = File(repo, "configs/modules/${definition.configFile}")
             val template = File(repo, "configs/modules/${definition.configFile}.dist")

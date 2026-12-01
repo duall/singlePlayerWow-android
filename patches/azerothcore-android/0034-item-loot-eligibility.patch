@@ -1,0 +1,148 @@
+diff --git a/src/server/game/Loot/LootMgr.h b/src/server/game/Loot/LootMgr.h
+--- a/src/server/game/Loot/LootMgr.h
++++ b/src/server/game/Loot/LootMgr.h
+@@ -20,6 +20,7 @@
+ 
+ #include "ByteBuffer.h"
+ #include "ConditionMgr.h"
++#include "DataMap.h"
+ #include "ObjectGuid.h"
+ #include "RefMgr.h"
+ #include "SharedDefines.h"
+@@ -159,6 +160,9 @@
+     ConditionList conditions;                               // additional loot condition
+     AllowedLooterSet allowedGUIDs;
+     ObjectGuid rollWinnerGUID;                              // Stores the guid of person who won loot, if his bags are full only he can see the item in loot list!
++    // Optional script metadata follows an item when loot rows are copied or moved.
++    // Scripts must treat published metadata as immutable.
++    std::shared_ptr<DataMap> customData;
+     uint32  count;
+     bool    is_looted         : 1;
+     bool    is_blocked        : 1;
+diff --git a/src/server/game/Loot/LootMgr.cpp b/src/server/game/Loot/LootMgr.cpp
+--- a/src/server/game/Loot/LootMgr.cpp
++++ b/src/server/game/Loot/LootMgr.cpp
+@@ -463,6 +463,9 @@
+     }
+ 
+     if (!sScriptMgr->OnAllowedForPlayerLootCheck(player, source))
++        return false;
++
++    if (!sScriptMgr->CanLootItem(player, *this, source))
+         return false;
+ 
+     return true;
+diff --git a/src/server/game/Scripting/ScriptDefines/GlobalScript.h b/src/server/game/Scripting/ScriptDefines/GlobalScript.h
+--- a/src/server/game/Scripting/ScriptDefines/GlobalScript.h
++++ b/src/server/game/Scripting/ScriptDefines/GlobalScript.h
+@@ -50,6 +50,7 @@
+     GLOBALHOOK_AFTER_INSTANCE_GAME_OBJECT_CREATE,
+     GLOBALHOOK_CAN_CREATE_LFG_PROPOSAL,
+     GLOBALHOOK_CAN_LOOT_OTHER_FACTION_ITEM,
++    GLOBALHOOK_CAN_LOOT_ITEM,
+     GLOBALHOOK_END
+ };
+ 
+@@ -104,6 +105,9 @@
+     // Called when a loot item is restricted to the other faction. Return true to let the player see and loot it anyway
+     [[nodiscard]] virtual bool CanLootOtherFactionItem(Player const* /*player*/, ItemTemplate const* /*proto*/, ObjectGuid /*source*/) { return false; }
+ 
++    // Additional veto only: existing item, encounter and condition checks still apply.
++    [[nodiscard]] virtual bool CanLootItem(Player const* /*player*/, LootItem const& /*item*/, ObjectGuid /*source*/) { return true; }
++
+     // Called when instance id is removed from database (e.g. instance reset)
+     virtual void OnInstanceIdRemoved(uint32 /*instanceId*/) { }
+ 
+diff --git a/src/server/game/Scripting/ScriptDefines/GlobalScript.cpp b/src/server/game/Scripting/ScriptDefines/GlobalScript.cpp
+--- a/src/server/game/Scripting/ScriptDefines/GlobalScript.cpp
++++ b/src/server/game/Scripting/ScriptDefines/GlobalScript.cpp
+@@ -104,6 +104,15 @@
+     CALL_ENABLED_HOOKS(GlobalScript, GLOBALHOOK_ON_LOAD_SPELL_CUSTOM_ATTR, script->OnLoadSpellCustomAttr(spell));
+ }
+ 
++bool ScriptMgr::CanLootItem(Player const* player, LootItem const& item, ObjectGuid source)
++{
++    for (auto* script : ScriptRegistry<GlobalScript>::EnabledHooks[GLOBALHOOK_CAN_LOOT_ITEM])
++        if (!script->CanLootItem(player, item, source))
++            return false;
++
++    return true;
++}
++
+ bool ScriptMgr::OnAllowedForPlayerLootCheck(Player const* player, ObjectGuid source)
+ {
+     CALL_ENABLED_BOOLEAN_HOOKS(GlobalScript, GLOBALHOOK_ON_ALLOWED_FOR_PLAYER_LOOT_CHECK, script->OnAllowedForPlayerLootCheck(player, source));
+diff --git a/src/server/game/Scripting/ScriptMgr.h b/src/server/game/Scripting/ScriptMgr.h
+--- a/src/server/game/Scripting/ScriptMgr.h
++++ b/src/server/game/Scripting/ScriptMgr.h
+@@ -552,6 +552,7 @@
+     bool OnSpellHealingBonusTakenNegativeModifiers(Unit const* target, Unit const* caster, SpellInfo const* spellInfo, float& val);
+     void OnLoadSpellCustomAttr(SpellInfo* spell);
+     bool OnAllowedForPlayerLootCheck(Player const* player, ObjectGuid source);
++    bool CanLootItem(Player const* player, LootItem const& item, ObjectGuid source);
+     bool OnAllowedToLootContainerCheck(Player const* player, ObjectGuid source);
+     bool CanLootOtherFactionItem(Player const* player, ItemTemplate const* proto, ObjectGuid source);
+     void OnInstanceIdRemoved(uint32 instanceId);
+diff --git a/src/server/game/Groups/Group.cpp b/src/server/game/Groups/Group.cpp
+--- a/src/server/game/Groups/Group.cpp
++++ b/src/server/game/Groups/Group.cpp
+@@ -64,7 +64,7 @@
+     return getTarget();
+ }
+ 
+-static void SendRollWonItemViaMail(Player* player, LootItem const* lootItem, uint32 itemId)
++static void SendRollWonItemViaMail(Player* player, LootItem const* lootItem, uint32 itemId, RollVote vote, Roll* roll)
+ {
+     Item* mailItem = Item::CreateItem(itemId, lootItem->count, player, false, lootItem->randomPropertyId);
+     if (!mailItem)
+@@ -96,6 +96,7 @@
+     }
+ 
+     player->SendItemRetrievalMail(mailItem);
++    sScriptMgr->OnPlayerGroupRollRewardItem(player, mailItem, lootItem->count, vote, roll);
+ }
+ 
+ static bool ShouldMailRollWonItem(Group const* group, Roll const* roll, InventoryResult msg)
+@@ -1638,6 +1639,24 @@
+         delete roll;
+         return;
+     }
++
++    // Eligibility may change while a roll is pending. Recheck the script veto
++    // before resolving votes, including the mail and disenchant reward paths.
++    Loot* loot = roll->getLoot();
++    LootItem const& lootItem = roll->itemSlot >= loot->items.size()
++        ? loot->quest_items[roll->itemSlot - loot->items.size()] : loot->items[roll->itemSlot];
++    for (auto& [guid, vote] : roll->playerVote)
++        if (vote == NEED || vote == GREED || vote == DISENCHANT)
++            if (Player* player = ObjectAccessor::FindPlayer(guid))
++                if (!sScriptMgr->CanLootItem(player, lootItem, loot->sourceWorldObjectGUID))
++                {
++                    if (vote == NEED)
++                        --roll->totalNeed;
++                    else
++                        --roll->totalGreed;
++                    vote = PASS;
++                    ++roll->totalPass;
++                }
+ 
+     //end of the roll
+     if (roll->totalNeed > 0)
+@@ -1700,7 +1719,7 @@
+                             roll->getLoot()->NotifyItemRemoved(roll->itemSlot);
+                             roll->getLoot()->unlootedCount--;
+                             player->SendEquipError(msg, nullptr, nullptr, roll->itemid);
+-                            SendRollWonItemViaMail(player, item, roll->itemid);
++                            SendRollWonItemViaMail(player, item, roll->itemid, NEED, roll);
+                         }
+                         else
+                         {
+@@ -1781,7 +1800,7 @@
+                                 roll->getLoot()->NotifyItemRemoved(roll->itemSlot);
+                                 roll->getLoot()->unlootedCount--;
+                                 player->SendEquipError(msg, nullptr, nullptr, roll->itemid);
+-                                SendRollWonItemViaMail(player, item, roll->itemid);
++                                SendRollWonItemViaMail(player, item, roll->itemid, GREED, roll);
+                             }
+                             else
+                             {

@@ -1,0 +1,70 @@
+{
+  "candidates": [
+    {
+      "categories": [
+        0
+      ],
+      "category": 0,
+      "creature_entry": 10440,
+      "enabled": 1,
+      "id": 1370129305,
+      "issues": [],
+      "item_entry": 13335,
+      "leaf_entry": 10440,
+      "leaf_reference": 0,
+      "learned_spells": [
+        17481
+      ],
+      "loot_entry": 10440,
+      "loot_mode": 1,
+      "path": [
+        {
+          "Chance": 1.0,
+          "Entry": 10440,
+          "GroupId": 0,
+          "Item": 13335,
+          "LootMode": 1,
+          "MaxCount": 1,
+          "MinCount": 1,
+          "QuestRequired": 0,
+          "Reference": 0
+        }
+      ],
+      "path_hash": "51aa8399f3d12c16819ea04d72b7879376629cdca3015b926c6113cfc8ea5b67"
+    },
+    {
+      "categories": [
+        0
+      ],
+      "category": 0,
+      "creature_entry": 30807,
+      "enabled": 1,
+      "id": 1180913057,
+      "issues": [],
+      "item_entry": 44151,
+      "leaf_entry": 30807,
+      "leaf_reference": 0,
+      "learned_spells": [
+        59996
+      ],
+      "loot_entry": 30807,
+      "loot_mode": 1,
+      "path": [
+        {
+          "Chance": 1.5,
+          "Entry": 30807,
+          "GroupId": 0,
+          "Item": 44151,
+          "LootMode": 1,
+          "MaxCount": 1,
+          "MinCount": 1,
+          "QuestRequired": 0,
+          "Reference": 0
+        }
+      ],
+      "path_hash": "46634da128d343c4423d9784c68298b08cb153fb2a0c18c079b39d933e17b9b3"
+    }
+  ],
+  "diagnostics": [],
+  "version": 1
+}

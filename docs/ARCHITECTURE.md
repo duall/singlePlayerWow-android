@@ -39,6 +39,33 @@ The Android application is the management and hosting layer. `mariadb-runtime.ym
 
 No runtime mechanism is assumed until it is demonstrated in the working ARM64 environment.
 
+## Item-specific loot eligibility
+
+[The maintained generic core patch](../patches/azerothcore-android/0034-item-loot-eligibility.patch)
+adds a default-allow `CanLootItem` veto with player, loot-item and source context.
+Existing core restrictions still run first. Optional immutable script metadata
+follows copied loot rows, and pending roll eligibility is checked again before
+awarding an item.
+
+[Bygdok Collectibles](../modules/mod-bygdok-collectibles/README.md) owns catalogue
+classification, first-acquisition history and human-only guarantee restrictions.
+It supplements an encounter after normal rolls without changing shared
+templates. Only supplemental rows carry restrictions; natural drops are
+unchanged. Playerbots continues using normal core distribution and receives no
+collectable-specific logic. The module README distinguishes automated/native
+checks from remaining live integration validation.
+
+Account-wide mount/companion sharing is also entirely module-owned. It indexes
+loaded permanent collection spell metadata independently of the loot catalogue,
+persists unique account spell records in the characters database, and uses the
+existing login/learn/update/logout hooks plus normal `learnSpell` eligibility
+vetoes. It introduces no additional core patch. Real-client login migrates legacy
+characters; headless/random bots cannot contribute. Per-character provenance
+prevents shared/bot learning from becoming native acquisition evidence.
+Eligibility includes source-item/trainer restrictions and the lowest genuine
+Individual Progression acquisition stage. Character deletion does not delete
+account collections; other collectable categories retain character history.
+
 ## Repository Principles
 
 1. This is one monorepo for Bygdok Eternal.

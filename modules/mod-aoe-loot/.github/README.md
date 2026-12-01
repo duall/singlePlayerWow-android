@@ -12,6 +12,14 @@ This module enables Area of Effect (AOE) looting functionality for AzerothCore, 
 
 ## Features
 
+The Bygdok-maintained integration preserves script metadata on loot rows and
+never stacks rows carrying metadata into ordinary loot. Script-restricted drops
+which follow group loot rules remain on their original corpse rather than being
+merged into the AOE window. Click that corpse to distribute them normally.
+Eligibility is checked before direct looting or full-bag mail delivery; successful
+mail delivery also emits the normal loot-acquisition callback for persistent
+collection tracking.
+
 - **AOE Looting**: Automatically collect loot from multiple nearby corpses with a single interaction
 - **Player Toggle Commands**: Individual players can enable/disable AOE loot using `.aoeloot on/off` commands
 - **Multi-language Support**: Full internationalization support with English and Spanish translations (easily extensible to other languages)

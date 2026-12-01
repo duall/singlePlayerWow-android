@@ -1,0 +1,15 @@
+[worldserver]
+
+# Restart after catalogue/database changes. Config reload affects new encounters;
+# eligibility restrictions on already generated loot remain until it is removed.
+BygdokCollectibles.Enable = 1
+# Account sharing is independent of guarantees. Disabling retains all history
+# and already learned spells. Restart after database/DBC changes.
+BygdokCollectibles.AccountWideMounts = 1
+BygdokCollectibles.AccountWidePets = 1
+BygdokCollectibles.GuaranteeBossMounts = 1
+BygdokCollectibles.GuaranteeBossPets = 1
+BygdokCollectibles.GuaranteeLegendaryEquipment = 0
+BygdokCollectibles.GuaranteeRareEquipment = 0
+BygdokCollectibles.GuaranteeProfessionRecipes = 0
+BygdokCollectibles.GuaranteeToys = 1
