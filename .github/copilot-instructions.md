@@ -34,6 +34,11 @@
 - Do not overwrite, remove or regenerate existing client patches without first inspecting and preserving their contents.
 - Distinguish between implemented, tested and unverified functionality. Do not claim successful verification without evidence.
 
+## Build guidance
+
+- When a user needs to build, name the exact command and scope: full `npm run build`, server-only `npm run build:server`, or APK-only `npm run build:apk`. See the [build guide](../README.md#get-a-build).
+- A server-only build does not produce an APK; to deploy its changes, follow it with `npm run build:apk` and `npm run deploy`. APK-only uses existing native runtimes and cannot compile server changes. Use the full build when other native components such as Ollama also need rebuilding or their runtimes are missing.
+
 ## Individual Progression and gameplay scaling
 
 - Treat `mod-individual-progression` as a foundational component of the repository's gameplay architecture, not an optional or isolated module.

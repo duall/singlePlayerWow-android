@@ -71,6 +71,27 @@ or Wrath eras, so those show their label without a misleading image.
 These are display labels for the module's existing progression states; they
 do not introduce new stages or change the module's individual encounter rules.
 
+## Auction House Bot level restriction
+
+When Individual Progression and realm-wide mode are enabled, the Auction House
+Bot excludes new listings whose `RequiredLevel` exceeds the lower of the
+configured `MaxPlayerLevel` and the active expansion's level cap: 60 for
+stages 0–7, 70 for stages 8–12 and 80 for stages 13–18. This follows the
+same expansion boundaries as Dungeon Finder Expansion. An item-level
+exception does not override this requirement. With Individual Progression
+disabled or in per-character mode, the bot's previous filtering is unchanged.
+The bot refreshes its candidate list when the effective cap changes.
+
+This is a **level restriction, not a complete progression classification**:
+items with a low or zero required level can still belong to later expansions
+or raid tiers. Neither item level nor required level identifies an item's
+release tier reliably, and Individual Progression does not provide an item
+tier catalog. Existing auctions, including those with bids and listings from
+players or Playerbots, are not cancelled or hidden; existing bot listings
+remain until they sell or expire. Rebuild and deploy the server runtime and
+restart it to apply the change. Tier-specific filtering and in-game validation
+remain outstanding.
+
 The Android unit tests and progression/grouping harnesses cover configuration,
 era mapping and synchronization. The Android native server also builds against
 the pinned core with PlayerBots and Dungeon Finder Expansion. An in-game

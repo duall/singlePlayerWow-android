@@ -12,19 +12,23 @@ function run(command, args, options = {}) {
   }
 }
 
-function build({ checkOnly = false, apkOnly = false, platform = process.platform, execute = run } = {}) {
+function build({ checkOnly = false, apkOnly = false, serverOnly = false, platform = process.platform, execute = run } = {}) {
   if (platform !== "win32") {
     throw new Error("This local build command currently supports Windows.");
   }
   if (checkOnly && apkOnly) throw new Error("--check and --apk-only cannot be combined.");
+  if (serverOnly && apkOnly) throw new Error("--server-only and --apk-only cannot be combined.");
 
   execute("python", ["--version"]);
-  execute("py", ["-3.10", "--version"]);
-  execute("java", ["-version"]);
+  if (!serverOnly) {
+    execute("py", ["-3.10", "--version"]);
+    execute("java", ["-version"]);
+  }
 
   if (!apkOnly) {
     // --cd accepts the Windows workspace path, including spaces, without shell interpolation.
-    const nativeArgs = ["--cd", root, "--exec", "bash", "scripts/build-local-native.sh"];
+    const nativeArgs = ["--cd", root, "--exec", "bash", "scripts/build-local-native.sh",
+      ...(serverOnly ? ["--server-only"] : [])];
     execute("wsl.exe", [...nativeArgs, "--check"]);
     if (checkOnly) {
       console.log("[build] Prerequisites checked; no downloads or builds performed.");
@@ -35,8 +39,12 @@ function build({ checkOnly = false, apkOnly = false, platform = process.platform
     execute("python", [path.join(root, "tools", "stage-pocket-realm-mariadb.py")]);
     console.log("[build] Building native dependencies and AzerothCore from local module sources...");
     execute("wsl.exe", nativeArgs);
+    if (serverOnly) {
+      console.log("[build] Server runtime ready. Run npm run build:apk to package it into an APK.");
+      return;
+    }
   } else {
-    console.log("[build] Using existing native runtimes; server source changes require npm run build.");
+    console.log("[build] Using existing native runtimes; server source changes require npm run build:server or npm run build.");
   }
   console.log("[build] Building the Android debug APK...");
   const wrapper = path.join(root, "android", "gradlew.bat");
@@ -54,10 +62,11 @@ function build({ checkOnly = false, apkOnly = false, platform = process.platform
 if (require.main === module) {
   try {
     const args = process.argv.slice(2);
-    if (args.some(arg => arg !== "--check" && arg !== "--apk-only")) {
-      throw new Error("Usage: npm run build [-- --check] or npm run build:apk");
+    if (args.some(arg => arg !== "--check" && arg !== "--apk-only" && arg !== "--server-only")) {
+      throw new Error("Usage: npm run build [-- --check], npm run build:server [-- --check], or npm run build:apk");
     }
-    build({ checkOnly: args.includes("--check"), apkOnly: args.includes("--apk-only") });
+    build({ checkOnly: args.includes("--check"), apkOnly: args.includes("--apk-only"),
+      serverOnly: args.includes("--server-only") });
   } catch (error) {
     console.error(`[build] ${error.message}`);
     process.exitCode = 1;

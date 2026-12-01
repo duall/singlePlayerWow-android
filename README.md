@@ -65,9 +65,26 @@ npm run build:apk
 
 This still needs Python, Java, the Android SDK and Gradle dependencies, and
 fails if the required native runtimes are missing. It does **not** check whether
-the server runtime is current: after changing server or module source, run
-`npm run build` first. The APK-only command does not install the app; use
-`npm run deploy` afterwards.
+the server runtime is current. The APK-only command does not install the app;
+use `npm run deploy` afterwards.
+
+To rebuild and package only the server runtime after changing server or module
+source, run:
+
+```powershell
+npm run build:server
+```
+
+This stages the pinned database provider and builds the native dependencies
+and AzerothCore under WSL. It writes the runtime to
+[`runtime/build/bygdok-runtime-arm64`](runtime/build/bygdok-runtime-arm64);
+it does not rebuild Ollama, assemble an APK or install anything. It needs
+Windows Python and the WSL native prerequisites above, but not Windows Java
+or Python 3.10. Use `npm run build:server -- --check` to check its
+prerequisites without building. To put the updated runtime on a device, run
+`npm run build:apk` and then `npm run deploy`; the APK build also needs an
+existing Ollama runtime. On a fresh setup, or if Ollama also needs rebuilding,
+use the full `npm run build` instead.
 
 Provider staging retries temporary Windows access/sharing errors when replacing its generated runtime directory. If access remains denied, the build stops with the affected path: close programs or terminals using that directory, then retry. Cleanup failures are reported rather than ignored.
 
@@ -224,7 +241,7 @@ All selected modules are stored as ordinary source files in [`modules/`](modules
 
 Vendored upstream modules retain their source snapshots, including upstream license files and source notices where supplied, with local changes where needed for Bygdok integration. Guild Mate and Transmog Plus retain their Bygdok-maintained implementations. The recorded upstream commits describe their origins, not a requirement to download or reset them during a build.
 
-Edit a module directly in its directory, then run `npm run build`. The runtime build calls [`scripts/stage-server-modules.py`](scripts/stage-server-modules.py) to replace generated module copies and remove stale `mod-*` directories from the AzerothCore build tree. Do not edit those generated copies. The auction-house module is staged as `mod-ah-bot` because its pinned script-loader symbol requires that directory name; its repository source remains under `mod-ah-bot-plus`.
+Edit a module directly in its directory, then run `npm run build:server` followed by `npm run build:apk` to package it, or use `npm run build` for the full build. The runtime build calls [`scripts/stage-server-modules.py`](scripts/stage-server-modules.py) to replace generated module copies and remove stale `mod-*` directories from the AzerothCore build tree. Do not edit those generated copies. The auction-house module is staged as `mod-ah-bot` because its pinned script-loader symbol requires that directory name; its repository source remains under `mod-ah-bot-plus`.
 
 This removes **module downloads**, not all downloads: AzerothCore, native dependencies, the Pocket Realm database-provider APK, Android tooling and Gradle dependencies retain their existing build requirements. The old Termux installers have been removed.
 

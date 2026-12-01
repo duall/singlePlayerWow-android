@@ -1,4 +1,4 @@
-# Bug 03 – Auction House Is Empty
+# Bug 03 – Auction House Is Empty CLOSED
 
 ## Description
 
@@ -71,3 +71,6 @@ Preserve the existing economic model and pricing configuration unless changes ar
 Do not introduce unrelated changes to auction pricing, item distribution or economic balancing as part of this work item.
 
 Prioritise identifying and resolving the underlying cause rather than masking the symptoms.
+
+### User Acceptance Testing
+- Items are correctly apperaing on the auction house.

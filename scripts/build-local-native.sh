@@ -8,6 +8,16 @@ export ANDROID_API=30
 export ANDROID_ABI=arm64-v8a
 export BUILD_JOBS="${BUILD_JOBS:-2}"
 
+check_only=false
+server_only=false
+for arg in "$@"; do
+    case "$arg" in
+        --check) check_only=true ;;
+        --server-only) server_only=true ;;
+        *) echo "Usage: build-local-native.sh [--server-only] [--check]" >&2; exit 1 ;;
+    esac
+done
+
 missing=()
 for tool in python3 cmake ninja git make perl curl unzip tar gcc g++ pkg-config; do
     command -v "$tool" >/dev/null || missing+=("$tool")
@@ -25,15 +35,10 @@ if [ ! -x "$toolchain/bin/aarch64-linux-android30-clang" ]; then
     echo "The Windows NDK cannot be used for this native build." >&2
     exit 1
 fi
-if [ "${1:-}" = "--check" ]; then
+if [ "$check_only" = true ]; then
     echo "[build] WSL native prerequisites ready."
     exit 0
 fi
-if [ "$#" -ne 0 ]; then
-    echo "Usage: build-local-native.sh [--check]" >&2
-    exit 1
-fi
-
 # Native builds stay on WSL's filesystem; only packaged output goes to the workspace.
 workspace_key="$(printf '%s' "$REPO_DIR" | sha256sum | cut -c1-16)"
 dependency_key="$(sha256sum "$REPO_DIR/scripts/build-android-deps.sh" "$ANDROID_NDK_ROOT/source.properties" | sha256sum | cut -d' ' -f1)"
@@ -56,4 +61,6 @@ else
 fi
 
 bash "$REPO_DIR/scripts/build-server-runtime.sh"
-bash "$REPO_DIR/scripts/build-ollama-runtime.sh"
+if [ "$server_only" = false ]; then
+    bash "$REPO_DIR/scripts/build-ollama-runtime.sh"
+fi

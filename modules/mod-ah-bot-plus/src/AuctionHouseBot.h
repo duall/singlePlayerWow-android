@@ -172,6 +172,7 @@ private:
     uint32 RandomStackRatioGlyph;
     std::vector<uint32> itemCandidateClassWeightedProportionList;
     std::map<uint32, std::vector<uint32>> itemCandidatesByItemClass;
+    std::optional<uint32> candidateRequiredLevelCap;
     uint32 ListProportionConsumable;
     uint32 ListProportionContainer;
     uint32 ListProportionWeapon;
