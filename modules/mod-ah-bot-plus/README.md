@@ -25,6 +25,20 @@ Notes:
 - Important!  By default, most player crafted items (except glyphs, bolts, maybe a few other things) are disabled from showing up in the auction house in order to encourage player crafting on lower pop servers.  If you want different behavior, alter the config variable "AuctionHouseBot.DisabledCraftedItemIDs" by deleting IDs you wish to show up.  Note that fish are also disabled to encourage fishing, and that's also managed by disabled lists.
 - It takes a few hours for the auction house to fully populate, as only 75 items gets added by default every 'tick'.  You can change this in the config with the AuctionHouseBot.ItemsPerCycle variable.
 
+## Bygdok valuation API
+
+`AuctionHouseBot::GetDeterministicItemValue` returns the configured midpoint
+valuation in copper for an item template. It uses the same class and quality
+multipliers, item-level multiplier, per-item minimum overrides and vendor sell
+price floor as auction listings, but applies no random variation. Valuation
+settings are loaded even when both the buyer and seller are disabled. The
+auction bot continues to apply its existing random variation to listings.
+The deterministic API returns an optional value: zero is a valid valuation,
+while an empty result and an error log indicate an invalid non-finite, negative
+category or quality multiplier, or an out-of-range calculation. A nonpositive
+item-level multiplier disables that multiplier as it does for listings.
+Configuration reloads are synchronized with valuation calls.
+
 ## Credits
 
 - NathanHandley: Created this rewrite of the one that was ported to AzerothCore

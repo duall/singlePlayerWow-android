@@ -1,0 +1,14 @@
+[worldserver]
+
+# Experimental: only historically reviewed spells are offered.
+BygdokEnchanting.Enable = 0
+
+# Positive decimals with up to six fractional digits; charges round up to copper.
+# Acquisition cost multiplier for the service fee.
+EnchanterNPC.ServiceMarkup = 1.30
+
+# Vendor sell price multiplier for trainer-supplied reagents.
+EnchanterNPC.MaterialMarkup = 300.0
+
+# Per-item base price in copper when a reagent's vendor sell price is zero.
+EnchanterNPC.ReagentFallbackPrice = 1

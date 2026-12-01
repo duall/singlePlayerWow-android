@@ -282,6 +282,12 @@ for a fresh uncapped shield in the absence of other spell modifiers.
 These exemptions address double scaling; they do not guarantee survival
 or remove normal mitigation.
 
+Judgements also require unmodified **spell identities** when resolving their
+seal-specific damage spells. The separate
+[Judgement identity fix](realm-progression.md#judgement-spell-identities-and-power-scaling)
+prevents progression modifiers from turning those IDs into Tea with Sugar or
+Summon Ice Totem. It does not change either glyph or remove combat scaling.
+
 ### Light healing combat-log identity
 
 The passive glyph spell has `SPELL_ATTR0_DO_NOT_DISPLAY` (0x80), which hides

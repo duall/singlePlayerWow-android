@@ -25,6 +25,8 @@ object RealmMods {
         RealmModDefinition("mod-guildhouse", "Guildhouse", "mod_guildhouse.conf", listOf("GuildHouse.Enable"),
             warning = "Existing houses, NPCs and objects are retained while disabled."),
         RealmModDefinition("mod-instance-reset", "Instance Reset", "instance-reset.conf", listOf("instanceReset.Enable")),
+        RealmModDefinition("mod-bygdok-enchanting", "Bygdok Enchanting (Experimental)", "mod_bygdok_enchanting.conf", listOf("BygdokEnchanting.Enable"),
+            warning = "Only reviewed enchantments are available. Disenchanting is not yet supported; the existing NPC Enchanter is unaffected."),
         RealmModDefinition("mod-npc-enchanter", "NPC Enchanter", "npc_enchanter.conf", listOf("Enchanter.Enable")),
         RealmModDefinition("mod-reagent-bank", "Reagent Bank", "reagent_bank.conf", listOf("ReagentBank.Enable"),
             warning = "Stored items are retained but inaccessible while disabled."),
@@ -134,6 +136,24 @@ object RealmModConfig {
             require(settings[key]?.lowercase() in booleans) { "$key must be 0, 1, true or false" }
         }
         settings[ENABLED_KEY]?.let { require(it.lowercase() in booleans) { "$ENABLED_KEY must be 0, 1, true or false" } }
+        if (mod.id == "mod-bygdok-enchanting") {
+            for (key in listOf("EnchanterNPC.ServiceMarkup", "EnchanterNPC.MaterialMarkup")) {
+                settings[key]?.let { value ->
+                    val multiplier = value.toBigDecimalOrNull()
+                    require(value.matches(Regex("""(?:\d+(?:\.\d{0,6})?|\.\d{1,6})""")) &&
+                        multiplier != null && multiplier.signum() > 0 &&
+                        multiplier <= java.math.BigDecimal("2147483647")) {
+                        "$key must be a positive decimal up to 2147483647 with at most six fractional digits"
+                    }
+                }
+                settings["EnchanterNPC.ReagentFallbackPrice"]?.let { value ->
+                    val price = value.trimStart('0').toLongOrNull()
+                    require(value.matches(Regex("""[0-9]+""")) && price != null && price in 1L..2147483647L) {
+                        "EnchanterNPC.ReagentFallbackPrice must be an integer from 1 to 2147483647 copper"
+                    }
+                }
+            }
+        }
         if (mod == RealmMods.individualProgression) {
             settings["IndividualProgression.RealmWideProgression"]?.let {
                 require(it.lowercase() in booleans) { "IndividualProgression.RealmWideProgression must be 0, 1, true or false" }

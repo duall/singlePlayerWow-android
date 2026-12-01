@@ -89,6 +89,10 @@
     {
       "name": "mod-bygdok-glyphs",
       "origin": "Bygdok Eternal; maintained in this repository"
+    },
+    {
+      "name": "mod-bygdok-enchanting",
+      "origin": "Bygdok Eternal; maintained in this repository; catalogue work in progress"
     }
   ]
 }
