@@ -27,12 +27,36 @@
 #include "GameTime.h"
 #include "DatabaseEnv.h"
 
+#if __has_include("IndividualProgression.h")
+#include "IndividualProgression.h"
+#define AHB_WITH_INDIVIDUAL_PROGRESSION 1
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <set>
 
 using namespace std;
+
+namespace
+{
+    std::optional<uint32> GetRealmRequiredLevelCap()
+    {
+#ifdef AHB_WITH_INDIVIDUAL_PROGRESSION
+        if (sIndividualProgression->enabled && sIndividualProgression->realmWideProgression)
+        {
+            uint32 eraCap = IP_LEVEL_WOTLK;
+            if (sIndividualProgression->realmProgressionStage < PROGRESSION_PRE_TBC)
+                eraCap = IP_LEVEL_VANILLA;
+            else if (sIndividualProgression->realmProgressionStage < PROGRESSION_TBC_TIER_5)
+                eraCap = IP_LEVEL_TBC;
+            return std::min(eraCap, sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL));
+        }
+#endif
+        return std::nullopt;
+    }
+}
 
 AuctionHouseBot::AuctionHouseBot()
 {
@@ -267,6 +291,8 @@ void AuctionHouseBot::populateItemClassProportionList()
 
 void AuctionHouseBot::populateItemCandidateList()
 {
+    candidateRequiredLevelCap = GetRealmRequiredLevelCap();
+
     // Clear old list and rebuild it
     itemCandidatesByItemClass.clear();
     itemCandidatesByItemClass[ITEM_CLASS_CONSUMABLE] = vector<uint32>();
@@ -303,6 +329,9 @@ void AuctionHouseBot::populateItemCandidateList()
     {
         // Never store curBlock zero
         if (itr->second.ItemId == 0)
+            continue;
+
+        if (candidateRequiredLevelCap && itr->second.RequiredLevel > *candidateRequiredLevelCap)
             continue;
 
         // If there is an iLevel exception, honor it
@@ -783,6 +812,8 @@ void AuctionHouseBot::Update()
 {
     if ((AHBSeller == false) && (AHBBuyer == false))
         return;
+    if (candidateRequiredLevelCap != GetRealmRequiredLevelCap())
+        populateItemCandidateList();
     if (AHCharacters.size() == 0)
         return;
     time_t _newrun = time(NULL);

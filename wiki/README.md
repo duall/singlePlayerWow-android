@@ -28,6 +28,15 @@ Module READMEs describe module-specific usage; `docs/` contains additional
 technical documentation. The wiki is not automatically comprehensive: search
 those locations and the implementation when a topic is not listed here.
 
+## Local build scopes
+
+The [build guide](../README.md#get-a-build) covers prerequisites and outputs.
+`npm run build` builds the native server and Ollama runtimes and the APK;
+`npm run build:server` builds the server runtime and stages its MariaDB
+provider without building Ollama or the APK; `npm run build:apk` packages
+existing runtimes without rebuilding them. To deploy server-only changes,
+follow the server build with an APK build and `npm run deploy`.
+
 ## Android dashboard layout
 
 After setup, the dashboard uses three persistent sections: a leather top bar,

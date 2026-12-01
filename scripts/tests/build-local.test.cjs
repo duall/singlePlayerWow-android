@@ -58,6 +58,39 @@ test("APK-only and preflight modes cannot be combined", () => {
   }), /cannot be combined/);
 });
 
+test("server-only build stages the provider and builds the server without Java, Ollama or Gradle", () => {
+  const calls = [];
+  build({ platform: "win32", serverOnly: true, execute: (command, args) => calls.push({ command, args }) });
+  assert.deepEqual(calls.map(call => call.command), ["python", "wsl.exe", "python", "wsl.exe"]);
+  assert.deepEqual(calls[1].args.slice(-2), ["--server-only", "--check"]);
+  assert.match(calls[2].args[0], /stage-pocket-realm-mariadb\.py$/);
+  assert.deepEqual(calls[3].args.slice(-2), ["scripts/build-local-native.sh", "--server-only"]);
+});
+
+test("server-only preflight skips APK prerequisites and never builds", () => {
+  const calls = [];
+  build({ platform: "win32", serverOnly: true, checkOnly: true, execute: (command, args) => calls.push({ command, args }) });
+  assert.deepEqual(calls.map(call => call.command), ["python", "wsl.exe"]);
+  assert.deepEqual(calls[1].args.slice(-2), ["--server-only", "--check"]);
+});
+
+test("server-only provider and native failures stop the build", () => {
+  for (const failedCall of [3, 4]) {
+    let count = 0;
+    assert.throws(() => build({
+      platform: "win32", serverOnly: true,
+      execute: () => { if (++count === failedCall) throw new Error("build failed"); }
+    }), /build failed/);
+    assert.equal(count, failedCall);
+  }
+});
+
+test("server-only and APK-only modes cannot be combined", () => {
+  assert.throws(() => build({
+    platform: "win32", apkOnly: true, serverOnly: true, execute: () => assert.fail()
+  }), /cannot be combined/);
+});
+
 test("unsupported hosts fail explicitly", () => {
   assert.throws(() => build({ platform: "linux", execute: () => assert.fail() }), /Windows/);
 });

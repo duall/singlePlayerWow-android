@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build-local.cjs",
+    "build:server": "node scripts/build-local.cjs --server-only",
     "build:apk": "node scripts/build-local.cjs --apk-only",
     "deploy": "node scripts/deploy-local.cjs",
     "test:build": "node --test scripts/tests/build-local.test.cjs scripts/tests/deploy-local.test.cjs"
