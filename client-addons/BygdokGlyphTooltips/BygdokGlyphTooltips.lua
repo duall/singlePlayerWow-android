@@ -13,7 +13,7 @@ descriptions[20165] = descriptions[20165] .. artOfWarDescription
 
 local function HasGlyph(spellID)
     for socket = 1, 6 do
-        local enabled, _, _, glyphSpell = GetGlyphSocketInfo(socket)
+        local enabled, _, glyphSpell = GetGlyphSocketInfo(socket)
         if enabled and glyphSpell == spellID then
             return true
         end
