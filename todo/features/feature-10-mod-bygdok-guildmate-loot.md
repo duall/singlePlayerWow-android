@@ -1,0 +1,1 @@
+Identify equipment upgrades for guildmates and their sources, allowing you to actively contribute to gearing your guild.

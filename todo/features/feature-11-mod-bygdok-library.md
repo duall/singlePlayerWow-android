@@ -1,0 +1,1 @@
+Permanently collect books by discovering and reading them throughout Azeroth, with a dedicated interface for browsing and rereading collected literature.

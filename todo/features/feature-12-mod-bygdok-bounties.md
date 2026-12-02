@@ -1,0 +1,1 @@
+Towns and settlements offer rotating bounties against existing rare spawns and elite enemies, encouraging exploration and rewarding adventurers for hunting dangerous creatures.
