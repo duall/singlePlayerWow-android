@@ -16,7 +16,7 @@ class GlyphTooltipTest(unittest.TestCase):
 MANA_COST = "%d Mana"
 glyph = nil
 buffSpell = 20165
-function GetGlyphSocketInfo(i) return true, 0, 0, i == 1 and glyph or nil end
+function GetGlyphSocketInfo(i) return true, 0, i == 1 and glyph or nil, "Interface\\Spellbook\\UI-Glyph-Rune-4" end
 function UnitAura(unit, i) if i == 1 then return "Seal",nil,nil,nil,nil,nil,nil,nil,nil,nil,buffSpell end end
 UnitBuff = UnitAura
 function UnitIsUnit(a,b) return a == b end
