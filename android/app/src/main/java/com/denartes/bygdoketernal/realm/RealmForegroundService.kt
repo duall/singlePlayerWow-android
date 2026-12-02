@@ -830,10 +830,9 @@ class RealmForegroundService : Service() {
                 marker.writeText("existing schema detected\n")
                 continue
             }
-            val validatesTransmogSchema = requiresTransmogSchemaTableCheck(batch.moduleName, batch.database)
-            val transmogSchemaReady = !validatesTransmogSchema ||
-               databaseTableExists(clientBinary, batch.database, "mod_transmog_plus_appearances")
-            val skipBase = shouldSkipModuleDatabaseBootstrap(marker.isFile, transmogSchemaReady)
+            val requiredTables = requiredModuleSchemaTables(batch.moduleName, batch.database)
+            val moduleSchemaReady = requiredTables.all { databaseTableExists(clientBinary, batch.database, it) }
+            val skipBase = shouldSkipModuleDatabaseBootstrap(marker.isFile, moduleSchemaReady)
             val sqlFiles = if (skipBase) emptyList() else batch.sqlFiles
             if (sqlFiles.isEmpty()) continue
             if (batch.moduleName == "mod-playerbots" &&
@@ -860,12 +859,12 @@ class RealmForegroundService : Service() {
                     inputFile = sqlFile
                 )
             }
-            marker.writeText("complete\n")
-            if (validatesTransmogSchema) {
-                check(databaseTableExists(clientBinary, batch.database, "mod_transmog_plus_appearances")) {
-                    "Transmog Plus base SQL did not create mod_transmog_plus_appearances"
+            for (table in requiredTables) {
+                check(databaseTableExists(clientBinary, batch.database, table)) {
+                    "${batch.moduleName} base SQL did not create $table"
                 }
             }
+            marker.writeText("complete\n")
         }
     }
 
@@ -1580,6 +1579,16 @@ class RealmForegroundService : Service() {
 
         internal fun requiresTransmogSchemaTableCheck(moduleName: String, database: String): Boolean =
             moduleName == "mod-transmog-plus" && database == "acore_characters"
+
+        internal fun requiredModuleSchemaTables(moduleName: String, database: String): List<String> = when {
+            requiresTransmogSchemaTableCheck(moduleName, database) -> listOf("mod_transmog_plus_appearances")
+            moduleName == "mod-bygdok-collectibles" && database == "acore_characters" -> listOf(
+                "mod_bygdok_collectibles_acquisitions",
+                "mod_bygdok_collectibles_account",
+                "mod_bygdok_collectibles_spell_origins"
+            )
+            else -> emptyList()
+        }
     }
 }
 

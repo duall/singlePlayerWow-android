@@ -1,0 +1,20 @@
+{
+  "approved_sources": [10440, 30807],
+  "approved_paths": [
+    "51aa8399f3d12c16819ea04d72b7879376629cdca3015b926c6113cfc8ea5b67",
+    "46634da128d343c4423d9784c68298b08cb153fb2a0c18c079b39d933e17b9b3"
+  ],
+  "reviewed_items": {
+    "13335": {
+      "category": 0,
+      "item_hash": "8d3f6774b2959ede9c2444a539ab7c005fa1d95633ce4748c9f79975ec2686fe",
+      "learned_spells": [17481]
+    },
+    "44151": {
+      "category": 0,
+      "item_hash": "2aa799b02c519b87d2b3674a08ae63c2fb51f52fddabe1944f30dd3c35cf136c",
+      "learned_spells": [59996]
+    }
+  },
+  "toy_items": []
+}

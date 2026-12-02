@@ -27,6 +27,31 @@ The LLM Chatter integration, including its embedded Python bridge and updated Pl
 
 The Samsung Galaxy S25 is the documented integration-test device. Treat the runtime as experimental until setup, startup, AI responses, gameplay and persistence have been confirmed there.
 
+### Bygdok Collectibles
+
+[Bygdok Collectibles](modules/mod-bygdok-collectibles/README.md) implements
+human-only first-acquisition guarantees with an offline-generated, reviewed
+source-aware catalogue and persistent character acquisition history. Independent
+account-wide mount/companion sharing covers permanent collection spells from all
+sources, not just the boss catalogue. Eligible alts synchronize on login and
+within ten seconds; existing offline alts consolidate on first human login to
+avoid importing autonomous bot collections. Account records survive character
+deletion and suppress repeat mount/pet guarantees account-wide. Sharing retains
+class/faction/skill/level checks and a conservative Individual Progression
+acquisition-stage floor; see the module README for legacy migration limitations.
+It adds
+at most one shared guaranteed copy per item/encounter, only if the item did not
+drop naturally. Natural drops keep ordinary human and PlayerBot loot behaviour.
+
+The approved generic item-eligibility patch contains no collectable-specific
+logic. Account sharing uses existing module hooks and needs no additional core
+patch. Module controls, generation tools and SQL are wired into the build. The
+committed reviewed seed covers Rivendare and heroic Skadi mounts; generate and
+review the deployment catalogue to cover further items. Automated/native object
+checks pass, but a full linked runtime and live phone loot-method validation
+remain release checks. See the [feature status](todo/features/feature-05-mod-bygdok-collectibles.md)
+and module documentation for source-review and loot-capacity limitations.
+
 ## Getting started
 
 ### Get a build
@@ -242,6 +267,7 @@ All selected modules are stored as ordinary source files in [`modules/`](modules
 - `mod-llm-chatter`
 - `mod-single-button-assistant`
 - `mod-bygdok-glyphs`
+- [`mod-bygdok-collectibles`](modules/mod-bygdok-collectibles/README.md)
 
 Vendored upstream modules retain their source snapshots, including upstream license files and source notices where supplied, with local changes where needed for Bygdok integration. Guild Mate and Transmog Plus retain their Bygdok-maintained implementations. The recorded upstream commits describe their origins, not a requirement to download or reset them during a build.
 
@@ -252,6 +278,7 @@ This removes **module downloads**, not all downloads: AzerothCore, native depend
 ## How the runtime fits together
 
 - **AzerothCore** provides the game server. The build fetches the [`mod-playerbots/azerothcore-wotlk` Playerbot branch](https://github.com/mod-playerbots/azerothcore-wotlk/tree/Playerbot) at commit `32fd3472aa74961c91cb9bc942ee3e0a44b36779`, applies the repository's Android compatibility patches and compiles it with the local modules.
+- **Item-specific loot eligibility:** [Patch 0034](patches/azerothcore-android/0034-item-loot-eligibility.patch) exposes a generic, default-allow module veto and copy-preserving loot metadata. Collectibles uses it only on module-added rows; all collectable rules remain in the module, not the core or Playerbots.
 - **MariaDB** stores accounts, characters, world state and playerbot data. The local build extracts the MariaDB `12.3.2` provider from the pinned Pocket Realm `v0.103.0-alpha` APK, verifying its SHA-256 before use. The provider APK is a build input, not a second app users must install.
 - **Database client compatibility:** Android's MariaDB Connector/C uses its own `3.x` version numbering. The core patches require Connector/C `3.3+` and matching compile-time/runtime connector versions, rather than comparing it to MySQL's `8.x` server-version macros. MySQL client checks and database server-version checks remain in place.
 - **Realm address resolution:** The Android core patch avoids Bionic's unsupported IPv4 `AI_ALL` resolver flag and uses service `0` for address-only lookups. This applies to both authserver and worldserver, including realm addresses and subnet masks; hostname resolution remains enabled.

@@ -99,6 +99,48 @@ class RealmForegroundServiceSchemaTest {
     }
 
     @Test
+    fun `existing collectibles markers cannot skip missing account tables`() {
+        val required = RealmForegroundService.requiredModuleSchemaTables("mod-bygdok-collectibles", "acore_characters")
+        assertEquals(listOf(
+            "mod_bygdok_collectibles_acquisitions",
+            "mod_bygdok_collectibles_account",
+            "mod_bygdok_collectibles_spell_origins"
+        ), required)
+        val oldTables = setOf("mod_bygdok_collectibles_acquisitions")
+        assertFalse(RealmForegroundService.shouldSkipModuleDatabaseBootstrap(true, required.all { it in oldTables }))
+        for (missing in required) {
+            val partialSchema = required.toSet() - missing
+            assertFalse(RealmForegroundService.shouldSkipModuleDatabaseBootstrap(true, required.all { it in partialSchema }))
+        }
+        assertTrue(RealmForegroundService.shouldSkipModuleDatabaseBootstrap(true, required.all { it in required }))
+        assertTrue(RealmForegroundService.requiredModuleSchemaTables("mod-bygdok-collectibles", "acore_world").isEmpty())
+        assertTrue(RealmForegroundService.requiredModuleSchemaTables("mod-playerbots", "acore_characters").isEmpty())
+        assertEquals(listOf("mod_transmog_plus_appearances"),
+            RealmForegroundService.requiredModuleSchemaTables("mod-transmog-plus", "acore_characters"))
+    }
+
+    @Test
+    fun `collectibles character bootstrap includes additive account schema`() {
+        val modulesDir = File.createTempFile("collectibles-sql", "")
+        modulesDir.delete()
+        modulesDir.mkdirs()
+        try {
+            val characterDir = File(modulesDir, "mod-bygdok-collectibles/data/sql/db-characters/base")
+            characterDir.mkdirs()
+            val history = File(characterDir, "bygdok_collectibles_acquisitions.sql")
+            val account = File(characterDir, "bygdok_collectibles_account.sql")
+            history.writeText("CREATE TABLE IF NOT EXISTS mod_bygdok_collectibles_acquisitions (guid INT);\n")
+            account.writeText("CREATE TABLE IF NOT EXISTS mod_bygdok_collectibles_account (account_id INT);\n")
+            val batch = realmModuleDatabaseBootstrapFiles(modulesDir).single()
+            assertEquals("mod-bygdok-collectibles", batch.moduleName)
+            assertEquals("acore_characters", batch.database)
+            assertEquals(setOf(history, account), batch.sqlFiles.toSet())
+        } finally {
+            modulesDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `database bootstrap mapping keeps runtime database names aligned`() {
         val baseDir = File.createTempFile("sql-base", "")
         baseDir.delete()
