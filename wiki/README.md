@@ -48,17 +48,39 @@ component status indicators, and server controls; the navigation bar
 provides Home, Console, Mods and Config. Config is a menu opening Accounts,
 Network and Backups pages (Back returns to the menu); its Server and AI rows
 currently open Mods. The non-Home
-screens use dark content panels for readability, and the header settings
-button opens Config. The content area resizes between the bars; Home scrolls
+screens use dark content panels for readability, and Config remains available
+from the navigation bar. The content area resizes between the bars; Home scrolls
 when its contents do not fit. The Home server-control button uses green
 artwork to start, red to stop, and disabled artwork while the realm or account
 management is busy. The artwork keeps its original aspect ratio as it scales
-to the available width. The tier frame and server-control artwork cast
+to the available width. The tier frame, status panel, performance panel and
+server-control artwork cast
 layered dark, burnt-brown contact and offset shadows from their PNG alpha
 silhouettes rather than from rectangular elevation.
 The Console tab shows world-server status, a colour-coded log with Pause,
 Clear and Copy actions, and a command box.
 
+The top bar displays `icon.png` alongside the application title.
+UI text uses bundled Asul typography. The enlarged top-bar title, current tier
+label, server-control label and selected headings use the central gold-text
+style. It uses a gold gradient, horizontally centred Color Burn drop shadow
+offset slightly downward, and directional glyph-edge highlight and shade for a
+beveled appearance. The edge highlight is not yet a
+full implementation of the specified soft, masked Hard Light inner glow.
+Reusable content containers use the same dark surfaces and gold border treatment.
+The four dashboard components sit on `bg_status.png`, with diamond-shaped status gems: green for
+Running/Online, gold and pulsing for Starting, and red or grey for unavailable,
+failed or stopped states. The status panel grows to accommodate text when
+needed. Component names remain visible, while their states are conveyed by the
+gems and included in screen-reader descriptions. An empty `bg_perfmon.png` panel appears below the server controls;
+it does not yet display performance information.
+
+Screen banners are omitted where the active tab or control is already self-evident:
+the Console, Mods and top-level Config views no longer repeat those titles. Mods
+removes explanatory prose, while Config menu items show only their essential
+labels.
+
 The app hides Android's status and navigation bars in immersive mode. A swipe
-from a screen edge temporarily reveals the system bars. Content still avoids
-display cutouts and the on-screen keyboard.
+from a screen edge temporarily reveals the system bars. The top-bar artwork
+extends behind the top safe area, while its title and icon avoid display
+cutouts and system overlays. Content also avoids the on-screen keyboard.

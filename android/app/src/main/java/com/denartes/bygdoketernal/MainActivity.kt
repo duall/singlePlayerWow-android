@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,16 +16,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -46,7 +54,6 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,6 +83,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -83,6 +97,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -140,6 +155,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
@@ -163,10 +181,13 @@ class MainActivity : ComponentActivity() {
                     onSurfaceVariant = RealmMuted,
                     outline = RealmOutline,
                     error = Color(0xFFCF6559)
-                )
+                ),
+                typography = RealmTypography
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = RealmBackground) {
-                    Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+                    Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                    )) {
                         val state by RealmRuntime.state.collectAsState()
                         val setupComplete by RealmRuntime.setupComplete.collectAsState()
                         val restoreRevision by RealmRuntime.restoreRevision.collectAsState()
@@ -227,7 +248,8 @@ class MainActivity : ComponentActivity() {
                                 onExportRealm = {
                                     exportArchiveLauncher.launch("bygdok-realm-${java.time.LocalDate.now()}.zip")
                                 }
-                            ) else InitialSetupScreen(
+                            ) else Box(modifier = Modifier.safeDrawingPadding()) {
+                                InitialSetupScreen(
                                 state = state,
                                 onStartDatabase = {
                                     RealmRuntime.beginDatabaseOnlyStart()
@@ -243,7 +265,8 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onImportRealm = ::chooseRealmImport
-                            )
+                                )
+                            }
                         }
                     }
                 }
@@ -506,29 +529,18 @@ private fun DashboardScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                     .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(48.dp)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(RealmGold.copy(alpha = 0.14f))
-                        .border(1.dp, RealmGold.copy(alpha = 0.4f), RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("B", color = RealmGold, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                }
+                Image(
+                    painter = painterResource(R.drawable.icon),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(48.dp)
+                )
                 Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("BYGDOK", color = RealmGold, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                }
-                TextButton(
-                    onClick = { selectTab(3) },
-                    modifier = Modifier.semantics { contentDescription = "Config" }
-                ) {
-                    Text("⚙", modifier = Modifier.clearAndSetSemantics {}, color = LeatherText,
-                        style = MaterialTheme.typography.headlineSmall)
+                    RealmGoldText("BYGDOK", fontSize = 44.sp)
                 }
             }
         }
@@ -545,7 +557,6 @@ private fun DashboardScreen(
                 .padding(horizontal = 12.dp, vertical = 10.dp)
             when (selectedTab) {
                 1 -> Column(panelModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScreenBanner("CONSOLE")
                     ConsolePanel(
                         logEntries = consoleLogEntries,
                         enabled = state.worldserver == ComponentStatus.RUNNING,
@@ -558,7 +569,6 @@ private fun DashboardScreen(
                     )
                 }
                 2 -> Column(panelModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!rotationEditorVisible) ScreenBanner("MODS")
                     tabState.SaveableStateProvider("mods") {
                         ModsScreen(
                             editable = state.canEditMods,
@@ -569,14 +579,16 @@ private fun DashboardScreen(
                     }
                 }
                 3 -> Column(panelModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScreenBanner(
-                        when (configPage) {
-                            "accounts" -> "ACCOUNTS"
-                            "network" -> "NETWORK"
-                            "backups" -> "BACKUPS"
-                            else -> "CONFIG"
-                        }
-                    )
+                    if (configPage.isNotEmpty()) {
+                        ScreenBanner(
+                            when (configPage) {
+                                "accounts" -> "ACCOUNTS"
+                                "network" -> "NETWORK"
+                                "backups" -> "BACKUPS"
+                                else -> ""
+                            }
+                        )
+                    }
                     when (configPage) {
                         "accounts" -> AccountsPanel(
                             accounts = accounts,
@@ -781,13 +793,22 @@ private fun OverviewPanel(
                         Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))
                     )
                 )
-                Text(
-                    era?.label ?: eraMessage,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
-                    color = Color.White,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
+                val currentEra = era
+                if (currentEra != null) {
+                    RealmGoldText(
+                        text = currentEra.label,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                        fontSize = 24.sp
+                    )
+                } else {
+                    Text(
+                        eraMessage,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
             Image(
                 bitmap = tierBorder,
@@ -796,19 +817,27 @@ private fun OverviewPanel(
                 modifier = Modifier.matchParentSize()
             )
         }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = RealmSurface)
-        ) {
+        val statusBackground = ImageBitmap.imageResource(R.drawable.bg_status)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val indicatorSize = (maxWidth * (15f / 448f)).coerceIn(8.dp, 20.dp)
+            val minimumPanelHeight = maxWidth * (128f / 448f)
+            Image(
+                bitmap = statusBackground,
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.matchParentSize().artworkShadow(statusBackground)
+            )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.Top
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = minimumPanelHeight)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                ComponentIndicator("Database", state.database, Modifier.weight(1f))
-                ComponentIndicator("Auth", state.authserver, Modifier.weight(1f))
-                ComponentIndicator("World", state.worldserver, Modifier.weight(1f))
-                ComponentIndicator("Ollama", state.ollama, Modifier.weight(1f))
+                ComponentIndicator("Database", state.database, indicatorSize, Modifier.weight(1f))
+                ComponentIndicator("Auth", state.authserver, indicatorSize, Modifier.weight(1f))
+                ComponentIndicator("World", state.worldserver, indicatorSize, Modifier.weight(1f))
+                ComponentIndicator("Ollama", state.ollama, indicatorSize, Modifier.weight(1f))
             }
         }
         ServerControlButton(
@@ -828,6 +857,14 @@ private fun OverviewPanel(
                 Text("Stop database")
             }
         }
+        val performanceBackground = ImageBitmap.imageResource(R.drawable.bg_perfmon)
+        Image(
+            bitmap = performanceBackground,
+            contentDescription = null,
+            modifier = Modifier.fillMaxWidth()
+                .aspectRatio(performanceBackground.width.toFloat() / performanceBackground.height)
+                .artworkShadow(performanceBackground)
+        )
     }
 }
 
@@ -868,11 +905,9 @@ private fun ServerControlButton(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
             }
-            Text(
+            RealmGoldText(
                 if (busy) busyLabel else if (running) "STOP SERVER" else "START SERVER",
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
                 textAlign = TextAlign.Center
             )
         }
@@ -886,7 +921,34 @@ internal fun serverControlBackground(running: Boolean, enabled: Boolean): Int = 
 }
 
 @Composable
-private fun ComponentIndicator(label: String, status: ComponentStatus, modifier: Modifier = Modifier) {
+private fun ComponentIndicator(
+    label: String,
+    status: ComponentStatus,
+    indicatorSize: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier
+) {
+    val startingPulse = rememberInfiniteTransition(label = "${label}StartingPulse")
+    val pulseScale = if (status == ComponentStatus.STARTING) {
+        startingPulse.animateFloat(
+            initialValue = 0.82f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse)
+        ).value
+    } else 1f
+
+    val gemstoneColor = when (status) {
+        ComponentStatus.RUNNING -> Color(0xFF58D68D)
+        ComponentStatus.STARTING -> Color(0xFFF6D765)
+        ComponentStatus.FAILED -> Color(0xFFC95A4B)
+        else -> Color(0xFF7E8C92)
+    }
+    val gemstoneBorder = when (status) {
+        ComponentStatus.RUNNING -> Color(0xFFB6F2CE)
+        ComponentStatus.STARTING -> Color(0xFFFFF0A6)
+        ComponentStatus.FAILED -> Color(0xFFFFA89B)
+        else -> Color(0xFFC2C8CA)
+    }
+
     Column(
         modifier = modifier.clearAndSetSemantics { contentDescription = "$label: ${statusLabel(status)}" },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -894,19 +956,22 @@ private fun ComponentIndicator(label: String, status: ComponentStatus, modifier:
     ) {
         Box(
             modifier = Modifier
-                .width(12.dp)
-                .height(12.dp)
-                .clip(RoundedCornerShape(50.dp))
-                .background(when (status) {
-                    ComponentStatus.RUNNING -> Color(0xFF55C98A)
-                    ComponentStatus.STARTING -> RealmGold
-                    ComponentStatus.FAILED -> MaterialTheme.colorScheme.error
-                    else -> RealmMuted
-                })
-        )
-        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
-        Text(statusLabel(status), color = RealmMuted, style = MaterialTheme.typography.labelSmall,
-            textAlign = TextAlign.Center)
+                .size(indicatorSize)
+                .scale(pulseScale)
+                .rotate(45f)
+                .clip(RoundedCornerShape(3.dp))
+                .background(gemstoneColor)
+                .border(1.dp, gemstoneBorder, RoundedCornerShape(3.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(indicatorSize / 3)
+                    .background(Color.White.copy(alpha = if (status == ComponentStatus.RUNNING) 0.72f else 0.38f))
+                    .border(0.5.dp, gemstoneBorder)
+            )
+        }
+        Text(label, color = ParchmentInk, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
     }
 }
 
@@ -1160,7 +1225,7 @@ private fun ScreenBanner(title: String, subtitle: String? = null) {
                 .padding(vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(title, color = LeatherText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            RealmGoldText(title, fontSize = MaterialTheme.typography.titleLarge.fontSize)
         }
         if (subtitle != null) {
             Text(subtitle, color = LeatherText, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
@@ -1172,11 +1237,11 @@ private fun ScreenBanner(title: String, subtitle: String? = null) {
 @Composable
 private fun ConfigMenu(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val rows = listOf(
-        Triple("accounts", "ACCOUNTS", "Manage player accounts"),
-        Triple("network", "NETWORK", "Realm connectivity"),
-        Triple("backups", "BACKUPS", "Create and restore backups"),
-        Triple("server", "SERVER", "Core server settings"),
-        Triple("ai", "AI", "Ollama and inference settings")
+        Triple("accounts", "ACCOUNTS", null),
+        Triple("network", "NETWORK", null),
+        Triple("backups", "BACKUPS", null),
+        Triple("server", "SERVER", null),
+        Triple("ai", "AI", null)
     )
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEach { (page, title, subtitle) ->
@@ -1193,7 +1258,6 @@ private fun ConfigMenu(onOpen: (String) -> Unit, modifier: Modifier = Modifier) 
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(title, color = ParchmentInk, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(subtitle, color = ParchmentInk.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
                 }
                 Text("›", color = Color(0xFFB8862B), style = MaterialTheme.typography.headlineMedium)
             }
@@ -1204,7 +1268,7 @@ private fun ConfigMenu(onOpen: (String) -> Unit, modifier: Modifier = Modifier) 
 @Composable
 private fun StatusCard(label: String, status: ComponentStatus) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().realmContentContainer(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         )

@@ -192,10 +192,6 @@ fun ModsScreen(
                                     }
                                 )
                             }
-                            Text(
-                                "Automatically saves. Reports map, bot action and pathfinding work lasting over five seconds to the Console and Server.log. Enable temporarily when investigating freezes; adds diagnostic overhead.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
                         }
                     }
                 }
@@ -203,10 +199,6 @@ fun ModsScreen(
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Progression", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Maximum player level also sets the maximum level for random playerbots. Changes apply on the next server start.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -271,10 +263,7 @@ fun ModsScreen(
                                     }
                                 )
                             }
-                            if (blocked) Text(
-                                "Requires Playerbots. Your own enable preference is retained.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            if (blocked) Text("Unavailable", style = MaterialTheme.typography.bodySmall)
                             if (mod.warning.isNotEmpty()) Text(mod.warning, style = MaterialTheme.typography.bodySmall)
                             if (mod == RealmMods.singleButtonAssistant) {
                                 TextButton(
@@ -284,11 +273,6 @@ fun ModsScreen(
                             }
                             if (mod.id == "mod-llm-chatter" && config != null) {
                                 val managed = RealmOllamaConfig.managed(config)
-                                Text(
-                                    if (managed) "On-device Ollama uses LLMChatter.Model from Configure. Missing model files download at the next realm start; size depends on your selection."
-                                    else "The selected provider is configured below. On-device mode runs inside Bygdok without Termux.",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
                                 TextButton(
                                     enabled = canEdit,
                                     onClick = {
@@ -305,11 +289,7 @@ fun ModsScreen(
                                     }
                                 ) { Text(if (managed) "Use configured provider" else "Use on-device Ollama (allows model download)") }
                                 Text(
-                                   driverName?.let { "Custom Vulkan driver: $it" } ?: "Vulkan driver: Android system",
-                                   style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                   "Import only trusted AdrenoTools driver ZIPs: native driver code runs with app permissions. Only local Ollama uses this driver; failed verification uses CPU.",
+                                   driverName?.let { "Custom driver: $it" } ?: "System driver",
                                    style = MaterialTheme.typography.bodySmall
                                 )
                                 Row {
@@ -347,9 +327,6 @@ fun ModsScreen(
             }
         } else {
             Text(selected.title, style = MaterialTheme.typography.titleMedium)
-            if (selected.requiresPlayerbots && !botsEnabled) {
-                Text("This mod stays inactive until Playerbots is enabled.", style = MaterialTheme.typography.bodySmall)
-            }
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
