@@ -77,7 +77,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -336,7 +335,9 @@ private fun InitialSetupScreen(
     var localAddress by rememberSaveable { mutableStateOf(networkSettings.localAddress) }
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    val lastSetupMessage = logLines.lastOrNull { it.startsWith("[setup]") || it.startsWith("[import]") }
+    val lastSetupMessage = logLines.lastOrNull {
+        it.startsWith("[setup]") || it.startsWith("[import]") || it.startsWith("[database]")
+    }
 
     Column(
         modifier = Modifier
@@ -848,15 +849,6 @@ private fun OverviewPanel(
             onStart = onStart,
             onStop = onStop
         )
-        if (!state.isRunning && state.database == ComponentStatus.RUNNING) {
-            TextButton(
-                onClick = onStop,
-                enabled = !state.isBusy && !managementBusy,
-                colors = ButtonDefaults.textButtonColors(contentColor = ParchmentInk)
-            ) {
-                Text("Stop database")
-            }
-        }
         val performanceBackground = ImageBitmap.imageResource(R.drawable.bg_perfmon)
         Image(
             bitmap = performanceBackground,
@@ -1063,7 +1055,6 @@ private fun ConsolePanel(
 ) {
     var command by rememberSaveable { mutableStateOf("") }
     var frozenEntries by remember { mutableStateOf<List<ConsoleLogEntry>?>(null) }
-    val clearedThrough = remember { mutableStateMapOf<ConsoleComponent, Long>() }
     var selectedComponent by rememberSaveable { mutableStateOf(ConsoleComponent.WORLD) }
     var followOutput by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
@@ -1073,8 +1064,12 @@ private fun ConsolePanel(
     val visibleLines = visibleConsoleEntries(
         frozenEntries ?: logEntries,
         selectedComponent,
-        clearedThrough[selectedComponent] ?: 0L
+        0L
     )
+
+    LaunchedEffect(logEntries.isEmpty()) {
+        if (logEntries.isEmpty()) frozenEntries = null
+    }
 
     LaunchedEffect(isDragged, listState.canScrollForward) {
         if (isDragged) followOutput = !listState.canScrollForward
@@ -1178,7 +1173,10 @@ private fun ConsolePanel(
                 modifier = Modifier.weight(1f)
             ) { Text(if (frozenEntries != null) "Resume" else "Pause") }
             OutlinedButton(
-                onClick = { clearedThrough[selectedComponent] = visibleLines.last().id },
+                onClick = {
+                    RealmRuntime.clearLog(selectedComponent)
+                    frozenEntries = frozenEntries?.filterNot { it.component == selectedComponent }
+                },
                 enabled = visibleLines.isNotEmpty(),
                 modifier = Modifier.weight(1f)
             ) { Text("Clear") }

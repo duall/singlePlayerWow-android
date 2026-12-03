@@ -232,7 +232,6 @@ object RealmRuntime {
     }
 
     fun beginDatabaseOnlyStart() {
-        clearLog()
         updateState {
             RealmState(
                 phase = RealmPhase.STARTING_DATABASE,
@@ -242,7 +241,6 @@ object RealmRuntime {
     }
 
     fun beginStart() {
-        clearLog()
         updateState {
             RealmState(
                 phase = RealmPhase.STARTING_DATABASE,
@@ -255,11 +253,25 @@ object RealmRuntime {
         updateState { RealmState() }
     }
 
+    fun failStart(component: ConsoleComponent) {
+        updateState {
+            it.copy(
+                phase = RealmPhase.FAILED,
+                database = if (component == ConsoleComponent.DATABASE) ComponentStatus.FAILED else ComponentStatus.STOPPED,
+                authserver = if (component == ConsoleComponent.AUTH) ComponentStatus.FAILED else ComponentStatus.STOPPED,
+                worldserver = if (component == ConsoleComponent.WORLD) ComponentStatus.FAILED else ComponentStatus.STOPPED,
+                ollama = if (it.ollama == ComponentStatus.RUNNING || it.ollama == ComponentStatus.STARTING) {
+                    ComponentStatus.STOPPED
+                } else it.ollama
+            )
+        }
+    }
+
     fun appendLog(line: String) {
         logBuffer.append(line)
     }
 
-    fun clearLog() {
-        logBuffer.clear()
+    fun clearLog(component: ConsoleComponent? = null) {
+        logBuffer.clear(component)
     }
 }

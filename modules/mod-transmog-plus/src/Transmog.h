@@ -163,6 +163,7 @@ bool TransmogRules_IsTieredArmorSubclass(uint32 subClass);
 bool TransmogRules_TierAvailable(Player const* player, uint32 tier);
 bool TransmogRules_IsRangedWeapon(uint32 itemClass, uint32 subClass);
 bool TransmogRules_CanNeverTransmog(ItemTemplate const* proto);
+bool TransmogRules_CanCollectAppearance(ItemTemplate const* proto);
 bool TransmogRules_IsItemTransmogrifiable(Player const* player, ItemTemplate const* proto);
 bool TransmogRules_SuitableForTransmogrification(Player const* player, ItemTemplate const* proto);
 bool TransmogRules_CanTransmogrifyItemWithItem(Player const* player, ItemTemplate const* target, ItemTemplate const* source);

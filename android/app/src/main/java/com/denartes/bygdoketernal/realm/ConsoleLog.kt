@@ -17,8 +17,11 @@ fun consoleLogComponent(line: String): ConsoleComponent {
     return when {
         !line.startsWith("[") -> ConsoleComponent.WORLD
         tag == "mariadbd" || tag.startsWith("database") || tag.startsWith("db-") ||
-            tag.startsWith("mysql") || tag.startsWith("mariadb") -> ConsoleComponent.DATABASE
-        tag.startsWith("authserver") -> ConsoleComponent.AUTH
+            tag.startsWith("mysql") || tag.startsWith("mariadb") ||
+            tag == "setup" || tag == "bot-accounts" || tag == "network" ||
+            (tag == "realm" && line.contains("Database phase:", ignoreCase = true)) -> ConsoleComponent.DATABASE
+        tag.startsWith("authserver") ||
+            (tag == "realm" && line.contains("Authserver phase:", ignoreCase = true)) -> ConsoleComponent.AUTH
         tag.startsWith("ollama") || tag == "llm-chatter" -> ConsoleComponent.OLLAMA
         else -> ConsoleComponent.WORLD
     }
@@ -44,17 +47,23 @@ class ConsoleLogBuffer(private val capacity: Int) {
 
     fun append(line: String) {
         synchronized(lock) {
-            val updated = (mutableEntries.value + ConsoleLogEntry(++nextId, line, consoleLogComponent(line)))
-                .takeLast(capacity)
+            val component = consoleLogComponent(line)
+            val entries = mutableEntries.value
+            val oldest = entries.firstOrNull { it.component == component }
+            val retained = if (entries.count { it.component == component } >= capacity && oldest != null) {
+                entries.filterNot { it.id == oldest.id }
+            } else entries
+            val updated = retained + ConsoleLogEntry(++nextId, line, component)
             mutableEntries.value = updated
             mutableLines.value = updated.map { it.text }
         }
     }
 
-    fun clear() {
+    fun clear(component: ConsoleComponent? = null) {
         synchronized(lock) {
-            mutableEntries.value = emptyList()
-            mutableLines.value = emptyList()
+            val retained = if (component == null) emptyList() else mutableEntries.value.filterNot { it.component == component }
+            mutableEntries.value = retained
+            mutableLines.value = retained.map { it.text }
         }
     }
 }

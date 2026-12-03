@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.denartes.bygdoketernal.MainActivity
 import java.io.File
@@ -174,11 +175,13 @@ class RealmForegroundService : Service() {
                                 stopWorldserverGracefully()
                             } finally {
                                 stopRealm()
+                                RealmRuntime.clearLog()
                             }
                         }
                     }
                 } else {
                     stopRealm()
+                    RealmRuntime.clearLog()
                 }
                 return START_NOT_STICKY
             }
@@ -248,7 +251,7 @@ class RealmForegroundService : Service() {
     }
 
     override fun onDestroy() {
-        stopRealm()
+        stopRealm(resetState = RealmRuntime.state.value.phase != RealmPhase.FAILED)
         serviceJob.cancel()
         if (RealmRuntime.botAccounts.value.busy) {
             val message = "Database management was interrupted. Reload before continuing."
@@ -295,23 +298,32 @@ class RealmForegroundService : Service() {
     }
 
     private suspend fun startRealm() {
+        var startupComponent = ConsoleComponent.DATABASE
         try {
             RealmRuntime.updateState { it.copy(phase = RealmPhase.STARTING_DATABASE) }
+            RealmRuntime.appendLog("[database] Preparing runtime configuration and assets")
             paths.ensureDirectories()
-            clearNativeLogs()
             RealmConfigInstaller(this, paths).install()
             startNativeLogTail()
 
             startDatabase()
+            startupComponent = ConsoleComponent.AUTH
             startAuthserver()
+            startupComponent = ConsoleComponent.WORLD
             RealmRuntime.updateState { it.copy(phase = RealmPhase.PREPARING_CLIENT_DATA) }
             RealmClientData.download(paths.clientDataDir) { RealmRuntime.appendLog("[client-data] $it") }
             startWorldserver()
         } catch (t: Throwable) {
-            RealmRuntime.appendLog("[realm] Startup failed: ${t.message}")
+            val tag = when (startupComponent) {
+                ConsoleComponent.DATABASE -> "database"
+                ConsoleComponent.AUTH -> "authserver"
+                else -> "worldserver"
+            }
+            RealmRuntime.appendLog("[$tag] Startup failed: ${t.message}")
+            Log.e("RealmForegroundService", "Realm startup failed", t)
             updateNotification("Realm failed to start")
             stopRealm(resetState = false)
-            RealmRuntime.resetToDefault()
+            RealmRuntime.failStart(startupComponent)
         }
     }
 
@@ -322,8 +334,8 @@ class RealmForegroundService : Service() {
         }
         try {
             RealmRuntime.updateState { it.copy(phase = RealmPhase.STARTING_DATABASE) }
+            RealmRuntime.appendLog("[database] Preparing runtime configuration and assets")
             paths.ensureDirectories()
-            clearNativeLogs()
             RealmConfigInstaller(this, paths).install()
             startNativeLogTail()
             startDatabase()
@@ -337,7 +349,8 @@ class RealmForegroundService : Service() {
                         !it.contains("exited with code", ignoreCase = true)
                 }
             val detail = nativeFailure?.let { "; $it" }.orEmpty()
-            RealmRuntime.appendLog("[setup] MariaDB startup failed: ${error.message}$detail")
+            RealmRuntime.appendLog("[database] MariaDB startup failed: ${error.message}$detail")
+            Log.e("RealmForegroundService", "MariaDB startup failed", error)
             RealmRuntime.updateState { it.copy(phase = RealmPhase.FAILED, database = ComponentStatus.FAILED) }
             updateNotification("MariaDB failed to start")
             stopRealm(resetState = false)
@@ -668,7 +681,7 @@ class RealmForegroundService : Service() {
     }
 
     private suspend fun startDatabase() {
-        RealmRuntime.appendLog("[realm] Database phase: starting MariaDB")
+        RealmRuntime.appendLog("[database] Starting MariaDB")
         RealmRuntime.updateState { it.copy(phase = RealmPhase.STARTING_DATABASE) }
         RealmRuntime.updateState { it.copy(database = ComponentStatus.STARTING) }
         updateNotification("Starting database...")
@@ -717,7 +730,7 @@ class RealmForegroundService : Service() {
         monitorExit(process, "mariadbd", readiness) { ComponentStatus.FAILED }
 
         awaitProcessReadiness(process, "mariadbd", readiness, DATABASE_STARTUP_WATCHDOG_MS)
-        RealmRuntime.appendLog("[realm] Database phase: MariaDB readiness event received")
+        RealmRuntime.appendLog("[database] MariaDB readiness event received")
 
         bootstrapDatabaseSchema()
         applySavedRealmNetworkSettings()
@@ -1348,6 +1361,7 @@ class RealmForegroundService : Service() {
     private fun configureMysqlEnvironment(builder: ProcessBuilder) {
         val socketPath = paths.socketFile.absolutePath
         val env = builder.environment()
+        env["TMPDIR"] = paths.mariadbTempDir.absolutePath
         env["LD_LIBRARY_PATH"] = databaseLibraryPath()
         val versionedZlib = File(paths.mariadbLibDir, "libz.so.1")
         if (versionedZlib.isFile) {
@@ -1395,8 +1409,8 @@ class RealmForegroundService : Service() {
                 File(paths.root, "ollama/ollama.log") to "ollama-native",
                 RealmOllamaConfig.bridgeLogFile(File(paths.root, "llm-chatter")) to "llm-chatter"
             )
-            val positions = files.associate { (file, tag) ->
-                file to if (tag == "ollama-native") file.length() else 0L
+            val positions = files.associate { (file, _) ->
+                file to file.length()
             }.toMutableMap()
             while (isActive) {
                 for ((file, tag) in files) {
@@ -1420,10 +1434,6 @@ class RealmForegroundService : Service() {
                 kotlinx.coroutines.delay(250)
             }
         }
-    }
-
-    private fun clearNativeLogs() {
-        paths.logsDir.listFiles()?.forEach { it.delete() }
     }
 
     private fun monitorExit(
@@ -1466,11 +1476,13 @@ class RealmForegroundService : Service() {
         } else {
             process.outputStream.close()
         }
+        var lastOutput: String? = null
         process.inputStream.bufferedReader().forEachLine { line ->
+            lastOutput = line
             RealmRuntime.appendLog("[$logPrefix] $line")
         }
         val exitCode = process.waitFor()
-        check(exitCode == 0) { "$logPrefix exited with code $exitCode" }
+        check(exitCode == 0) { "$logPrefix exited with code $exitCode${lastOutput?.let { ": $it" }.orEmpty()}" }
     }
 
     private fun runBlockingProcessFromFile(command: List<String>, logPrefix: String, inputFile: File) {
@@ -1485,11 +1497,15 @@ class RealmForegroundService : Service() {
         }
         process.outputStream.close()
 
+        var lastOutput: String? = null
         process.inputStream.bufferedReader().forEachLine { line ->
+            lastOutput = line
             RealmRuntime.appendLog("[$logPrefix] $line")
         }
         val exitCode = process.waitFor()
-        check(exitCode == 0) { "$logPrefix exited with code $exitCode" }
+        check(exitCode == 0) {
+            "$logPrefix importing $inputFile exited with code $exitCode${lastOutput?.let { ": $it" }.orEmpty()}"
+        }
     }
 
     private suspend fun awaitProcessReadiness(

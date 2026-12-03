@@ -9,6 +9,83 @@ import org.junit.Test
 
 class RealmConfigInstallerTest {
     @Test
+    fun `database config creates an app managed temporary directory and overrides saved paths`() {
+        val root = Files.createTempDirectory("realm-database-config").toFile()
+        try {
+            val config = File(root, "my.cnf")
+            val temporaryDirectory = File(root, "cache with space/mariadb")
+            val charsets = File(root, "provider with space/share/mysql/charsets")
+            charsets.mkdirs()
+            File(charsets, "Index.xml").writeText("<charsets/>")
+            File(charsets, "ascii.xml").writeText("<charset/>")
+            installRealmDatabaseConfig(config, temporaryDirectory, charsets)
+            assertTrue(temporaryDirectory.isDirectory)
+            assertTrue(temporaryDirectory.canWrite())
+            val expectedPath = "\"${temporaryDirectory.absolutePath.replace("\\", "\\\\")}\""
+            assertEquals(listOf("tmpdir=$expectedPath"), config.readLines().filter { it.startsWith("tmpdir=") })
+            val expectedCharsetPath = "\"${charsets.absolutePath.replace("\\", "\\\\")}\""
+            assertEquals(listOf("character_sets_dir=$expectedCharsetPath"),
+                config.readLines().filter { it.startsWith("character_sets_dir=") })
+
+            config.writeText("[mysqld]\nversion=8.0.36\ntmpdir=\"/data/data/com.termux/files/usr/tmp\"\ncharacter_sets_dir=\"/data/data/com.termux/files/usr/share/mysql/charsets\"\nmax_connections=123\n")
+            repeat(2) {
+                installRealmDatabaseConfig(config, temporaryDirectory, charsets)
+                val lines = config.readLines()
+                assertEquals(listOf("tmpdir=$expectedPath"), lines.filter { it.startsWith("tmpdir=") })
+                assertTrue(lines.contains("max_connections=123"))
+                assertTrue(lines.contains("version=8.0.36"))
+                assertEquals(listOf("character_sets_dir=$expectedCharsetPath"),
+                    lines.filter { it.startsWith("character_sets_dir=") })
+                assertFalse(config.readText().contains("/data/data/com.termux"))
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `database config rejects a temporary path occupied by a file`() {
+        val root = Files.createTempDirectory("realm-database-invalid-temp").toFile()
+        try {
+            val temporaryDirectory = File(root, "mariadb")
+            temporaryDirectory.writeText("not a directory")
+            installRealmDatabaseConfig(File(root, "my.cnf"), temporaryDirectory, File(root, "charsets"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `database config rejects missing or empty charset assets without replacing saved config`() {
+        val root = Files.createTempDirectory("realm-database-charsets").toFile()
+        try {
+            val charsets = File(root, "charsets")
+            charsets.mkdirs()
+            val config = File(root, "my.cnf")
+            val saved = "[mysqld]\nmax_connections=123\n"
+            config.writeText(saved)
+            for (missing in listOf("Index.xml", "ascii.xml")) {
+                for (name in listOf("Index.xml", "ascii.xml")) {
+                    File(charsets, name).writeText("<charset/>")
+                }
+                for (empty in listOf(false, true)) {
+                    val asset = File(charsets, missing)
+                    if (empty) asset.writeText("") else assertTrue(asset.delete())
+                    try {
+                        installRealmDatabaseConfig(config, File(root, "tmp"), charsets)
+                        throw AssertionError("Expected charset asset failure")
+                    } catch (error: IllegalStateException) {
+                        assertTrue(error.message.orEmpty().contains(missing))
+                    }
+                    assertEquals(saved, config.readText())
+                }
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `maximum player level updates exactly one setting in each config`() {
         val worldserver = setRealmConfigInteger(
             "MaxPlayerLevel = 80\nOtherSetting = 1\n",

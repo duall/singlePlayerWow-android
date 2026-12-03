@@ -18,6 +18,7 @@
 namespace TransmogAddon
 {
     constexpr size_t MAX_IDS_PER_CHUNK = 20;
+    constexpr char const* TIP_PREFIX = "BYGDOK_MOGTIP";
 
     // Reject partial numeric tokens so malformed addon requests cannot be accepted.
     bool ParseUint32(std::string_view text, uint32& value)
@@ -45,6 +46,52 @@ namespace TransmogAddon
     void SendOpen(Player* player)
     {
         SendToClient(player, "Open");
+    }
+
+    void SendTipMessage(Player* player, std::string const& payload)
+    {
+        WorldPacket data;
+        ChatHandler::BuildChatPacket(data, CHAT_MSG_WHISPER, LANG_ADDON, player, player,
+            std::string(TIP_PREFIX) + "\t" + payload);
+        player->GetSession()->SendPacket(&data);
+    }
+
+    void SendCollectedTipUpdate(Player* player, uint32 itemId)
+    {
+        SendTipMessage(player, "U:" + std::to_string(itemId));
+    }
+
+    void HandleTipQuery(Player* player, std::string_view args)
+    {
+        size_t separator = args.find(':');
+        uint32 itemId;
+        uint32 requestId;
+        if (separator == std::string_view::npos ||
+            !ParseUint32(args.substr(0, separator), itemId) || itemId == 0 ||
+            !ParseUint32(args.substr(separator + 1), requestId) || requestId == 0)
+            return;
+
+        ItemTemplate const* itemTemplate = sObjectMgr->GetItemTemplate(itemId);
+        uint32 status = 0;
+        if (TransmogRules_CanCollectAppearance(itemTemplate))
+        {
+            bool cacheAvailable;
+            {
+                std::shared_lock<std::shared_mutex> lock(sTransmog->collectionMutex);
+                auto account = sTransmog->collectionCache.find(player->GetSession()->GetAccountId());
+                cacheAvailable = account != sTransmog->collectionCache.end();
+                if (cacheAvailable)
+                    status = account->second.contains(itemId) ? 2 : 1;
+            }
+            if (!cacheAvailable)
+            {
+                SendTipMessage(player, "E:" + std::to_string(itemId) + ":" + std::to_string(requestId));
+                return;
+            }
+        }
+
+        SendTipMessage(player, "S:" + std::to_string(itemId) + ":" +
+            std::to_string(requestId) + ":" + std::to_string(status));
     }
 
 // Status contains only non-empty slot overrides for compact client synchronization.
@@ -251,13 +298,20 @@ public:
         }) { }
 
 // Consume addon whisper commands without interfering with ordinary player chat.
-    bool OnPlayerCanUseChat(Player* player, uint32 /*type*/, uint32 lang, std::string& msg, Player* receiver) override
+    bool OnPlayerCanUseChat(Player* player, uint32 type, uint32 lang, std::string& msg, Player* receiver) override
     {
         if (!sTransmog->Enable)
             return true;
 
         if (lang != LANG_ADDON || !receiver || receiver != player)
             return true;
+
+        std::string const tipPrefix = std::string(TransmogAddon::TIP_PREFIX) + "\tQ:";
+        if (type == CHAT_MSG_WHISPER && msg.compare(0, tipPrefix.size(), tipPrefix) == 0)
+        {
+            TransmogAddon::HandleTipQuery(player, std::string_view(msg).substr(tipPrefix.size()));
+            return false;
+        }
 
         std::string const prefixTab = std::string(TransmogAddon::PREFIX) + "\t";
         if (msg.compare(0, prefixTab.size(), prefixTab) != 0)

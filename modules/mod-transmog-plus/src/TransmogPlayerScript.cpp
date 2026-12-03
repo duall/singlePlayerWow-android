@@ -1,4 +1,5 @@
 #include "Transmog.h"
+#include "TransmogAddonProtocol.h"
 #include "Chat.h"
 #include "QuestDef.h"
 
@@ -7,8 +8,7 @@ namespace
 void CollectAppearance(Player* player, uint32 itemId, bool notify)
 {
     ItemTemplate const* itemTemplate = sObjectMgr->GetItemTemplate(itemId);
-    if (!itemTemplate || (itemTemplate->Class != ITEM_CLASS_ARMOR && itemTemplate->Class != ITEM_CLASS_WEAPON) ||
-        TransmogRules_CanNeverTransmog(itemTemplate))
+    if (!TransmogRules_CanCollectAppearance(itemTemplate))
         return;
 
     uint32 accountId = player->GetSession()->GetAccountId();
@@ -18,6 +18,8 @@ void CollectAppearance(Player* player, uint32 itemId, bool notify)
         return;
 
     CharacterDatabase.Execute("INSERT IGNORE INTO mod_transmog_plus_appearances (account_id, item_template_id) VALUES ({}, {})", accountId, itemId);
+    if (notify && sTransmog->Enable)
+        TransmogAddon::SendCollectedTipUpdate(player, itemId);
     if (notify)
         ChatHandler(player->GetSession()).PSendSysMessage("{} {}", Transmog::GetItemLink(itemId, player->GetSession()), Tstr(player->GetSession(), LANG_TRANSMOG_APPEARANCE_ADDED));
 }

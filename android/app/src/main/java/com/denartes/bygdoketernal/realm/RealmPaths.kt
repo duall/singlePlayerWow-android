@@ -16,6 +16,8 @@ class RealmPaths(context: Context) {
     val sqlDir: File = File(root, "sql")
     val mariadbBaseDir: File = File(root, "mariadb-provider")
     val mariadbLibDir: File = File(mariadbBaseDir, "lib")
+    val mariadbCharsetDir: File = File(mariadbBaseDir, "share/mysql/charsets")
+    val mariadbTempDir: File = File(context.cacheDir, "mariadb")
     val socketFile: File = File(root, "mysqld.sock")
     val pidFile: File = File(root, "mysqld.pid")
 

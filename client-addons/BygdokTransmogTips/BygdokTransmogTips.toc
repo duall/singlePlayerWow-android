@@ -1,0 +1,4 @@
+## Interface: 30300
+## Title: Bygdok Transmog Tips
+## Notes: Shows appearance collection status from the realm.
+BygdokTransmogTips.lua

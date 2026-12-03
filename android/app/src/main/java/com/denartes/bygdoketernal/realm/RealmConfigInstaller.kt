@@ -35,9 +35,6 @@ class RealmConfigInstaller(private val context: Context, private val paths: Real
         paths.worldserverConf.writeText(
             setRealmConfigInteger(paths.worldserverConf.readText(), RealmMaxPlayerLevelSettingsStore.WORLD_SERVER_KEY, maxPlayerLevel)
         )
-        val databaseConfig = File(paths.etcDir, "my.cnf")
-        databaseConfig.writeText(mergeRealmServerConfig("[mysqld]\nversion=8.0.36\n",
-            if (databaseConfig.isFile) databaseConfig.readText() else null))
         paths.sbaRotationDir.mkdirs()
         copyAssetTreeIfPresent("single-button-assistant/defaults", File(paths.sbaRotationDir, "defaults"))
         installRealmModuleConfigs(
@@ -47,6 +44,9 @@ class RealmConfigInstaller(private val context: Context, private val paths: Real
             copyAssetTreeIfPresent("sql", destination)
         }
         copyAssetTreeIfPresent("mariadb-share", paths.mariadbBaseDir)
+        installRealmDatabaseConfig(
+            File(paths.etcDir, "my.cnf"), paths.mariadbTempDir, paths.mariadbCharsetDir
+        )
         paths.mariadbLibDir.deleteRecursively()
         paths.mariadbLibDir.mkdirs()
         copyAssetTreeIfPresent("mariadb-libs", paths.mariadbLibDir)
@@ -88,6 +88,27 @@ class RealmConfigInstaller(private val context: Context, private val paths: Real
             copyAssetTreeIfPresent("$assetPath/$entry", File(destinationDir, entry))
         }
     }
+}
+
+internal fun installRealmDatabaseConfig(destination: File, temporaryDirectory: File, charsetDirectory: File) {
+    check(temporaryDirectory.isDirectory || temporaryDirectory.mkdirs()) {
+        "Could not create MariaDB temporary directory: $temporaryDirectory"
+    }
+    check(temporaryDirectory.canWrite()) {
+        "MariaDB temporary directory is not writable: $temporaryDirectory"
+    }
+    for (name in listOf("Index.xml", "ascii.xml")) {
+        val file = File(charsetDirectory, name)
+        check(file.isFile && file.length() > 0 && file.canRead()) {
+            "Missing or unreadable MariaDB charset asset: $file"
+        }
+    }
+    val merged = mergeRealmServerConfig(
+        "[mysqld]\nversion=8.0.36\ntmpdir=\"\"\ncharacter_sets_dir=\"\"\n",
+        if (destination.isFile) destination.readText() else null
+    )
+    val patched = setRealmConfigString(merged, "tmpdir", temporaryDirectory.absolutePath)
+    destination.writeText(setRealmConfigString(patched, "character_sets_dir", charsetDirectory.absolutePath))
 }
 
 internal fun installRealmModuleConfigs(

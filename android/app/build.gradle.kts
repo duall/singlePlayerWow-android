@@ -146,8 +146,12 @@ tasks.register("embedNativeRuntime") {
                 "Embedded custom-driver loader missing: $name. Rebuild the Ollama runtime."
             }
         }
-        if (!nativeRuntimeDir.exists() && !mariaDbRuntimeDir.exists()) {
-            error("[embedNativeRuntime] Complete runtime artifact missing at $nativeRuntimeDir")
+        listOf("authserver", "worldserver").forEach { name ->
+            val executable = File(nativeRuntimeDir, "bin/$name")
+            check(executable.isFile && executable.length() > 0) {
+                "[embedNativeRuntime] Missing or empty server executable: $executable. " +
+                    "Run npm run build:server and wait for it to complete before building the APK."
+            }
         }
 
         jniLibsDir.deleteRecursively()

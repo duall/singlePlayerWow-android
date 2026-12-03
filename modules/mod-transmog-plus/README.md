@@ -33,6 +33,10 @@ Known addon issues:
 Addon installation (optional): copy the `addon/Transmog/` folder to your client's
 `Interface/AddOns/` directory.
 
+For collection-aware item tooltips, install the separate
+[`BygdokTransmogTips`](../../client-addons/BygdokTransmogTips/README.md) addon
+and disable the old `transmogTip` addon. It requires this updated server module.
+
 ## Configuration
 
 All prices, quality restrictions, type rules, and requirement ignores are configurable in
